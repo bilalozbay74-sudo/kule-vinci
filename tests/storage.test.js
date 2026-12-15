@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadBest, saveBest } from '../src/storage.js';
+
+const fake = () => {
+  const m = new Map();
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+};
+const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+
+test('boş kayıt sıfır döner', () => {
+  assert.deepEqual(loadBest(fake()), { score: 0, stageIndex: 0 });
+});
+
+test('her alanın en iyisi saklanır', () => {
+  const s = fake();
+  saveBest(s, { score: 50, stageIndex: 2 });
+  assert.deepEqual(saveBest(s, { score: 30, stageIndex: 4 }), { score: 50, stageIndex: 4 });
+  assert.deepEqual(loadBest(s), { score: 50, stageIndex: 4 });
+});
+
+test('bozuk veri sıfır döner', () => {
+  const s = fake();
+  s.setItem('kuleVinci.best', '{bozuk');
+  assert.deepEqual(loadBest(s), { score: 0, stageIndex: 0 });
+});
+
+test('hata fırlatan depolama oyunu çökertmez', () => {
+  assert.deepEqual(loadBest(broken), { score: 0, stageIndex: 0 });
+  assert.doesNotThrow(() => saveBest(broken, { score: 5, stageIndex: 1 }));
+  assert.deepEqual(loadBest(null), { score: 0, stageIndex: 0 });
+});
