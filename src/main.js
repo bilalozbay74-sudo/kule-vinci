@@ -5,13 +5,10 @@ import { createCrane, stepCrane, craneOffsetX, craneOffsetY } from './swing.js';
 import { towerLean, wobble, warningShake } from './tower.js';
 import { loadBest, recordBest } from './storage.js';
 import { clampDt, canDrop, takeDue, insideRect } from './loop.js';
-import { drawFrame, mixColor, shade } from './render.js';
+import { drawFrame, mixColor, shade, makeCanvas } from './render.js';
 import { createShootingSky, stepShootingSky } from './shootingStars.js';
 import { residentKind, createFlight, stepFlights, flightPos } from './residents.js';
 import { createAudio } from './audio.js';
-import { loadImages } from './images.js';
-
-loadImages();
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -25,6 +22,21 @@ const STAGE_FADE = 1.5;
 const audio = createAudio(storage);
 
 let W = 0, H = 0, dpr = 1, safeTop = 0;
+let g;            // oyun nesnesi
+// Piksel tuvali: bir blok her zaman 40 sanat pikseli; P = bir sanat pikselinin CSS genişliği
+const ART_BLOCK = 40;
+let P = 2, Lw = 1, Lh = 1, lo = null, lctx = null;
+
+function blockCss() {
+  return Math.round(Math.max(48, Math.min(W * 0.26, H * 0.1, 110)));
+}
+
+function setupPixels() {
+  P = (g ? g.BW : blockCss()) / ART_BLOCK;
+  Lw = Math.ceil(W / P);
+  Lh = Math.ceil(H / P);
+  if (!lo || lo.width !== Lw || lo.height !== Lh) [lo, lctx] = makeCanvas(Lw, Lh);
+}
 
 function resize() {
   const r = canvas.getBoundingClientRect();
@@ -34,12 +46,12 @@ function resize() {
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   safeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+  setupPixels();
 }
 window.addEventListener('resize', resize);
 resize();
 
 // ---- oyun durumu ----
-let g;            // oyun nesnesi
 let phase = 'menu'; // menu | ready | falling | attaching | collapsing | over | final
 let paused = false;
 let best = loadBest(storage);
@@ -47,7 +59,7 @@ let time = 0;
 
 function newGame(startStage = 0) {
   // kare bloklar
-  const BW = Math.round(Math.max(48, Math.min(W * 0.26, H * 0.1, 110)));
+  const BW = blockCss();
   const BH = BW;
   g = {
     BW, BH,
@@ -83,6 +95,7 @@ function newGame(startStage = 0) {
     g.stageFadeFrom = startStage;
   }
   snapCamera();
+  setupPixels();
   phase = 'ready';
 }
 
@@ -384,27 +397,6 @@ function skylineFor(stageIndex) {
   };
 }
 
-// Şehir resminin aşamaya göre renk ayarı: çarpma katmanı, ufuk parıltısı, pencere ışıkları, yıldızlar
-const GRADES = [
-  { mulTop: '#ffffff', mulMid: '#ffffff', mulBottom: '#ffffff', mulA: 0, glow: '#ffffff', glowA: 0, lights: 0, stars: 0 },
-  { mulTop: '#ffe2b8', mulMid: '#ffd49a', mulBottom: '#f2c487', mulA: 0.85, glow: '#ffb347', glowA: 0.3, lights: 0, stars: 0 },
-  { mulTop: '#6d5aa8', mulMid: '#ff9a72', mulBottom: '#7a4f86', mulA: 1, glow: '#ff7a3d', glowA: 0.55, lights: 0.35, stars: 0 },
-  { mulTop: '#0d1233', mulMid: '#1f2752', mulBottom: '#1a1f45', mulA: 1, glow: '#ffae5c', glowA: 0.12, lights: 1, stars: 1 },
-];
-function gradeFor(i) { return GRADES[Math.min(i, GRADES.length - 1)]; }
-
-function bgFor(stageIndex) {
-  const sl = skylineFor(stageIndex);
-  const to = gradeFor(stageIndex);
-  let grade = to;
-  if (g && g.stageFade > 0 && g.stageFadeFrom !== stageIndex) {
-    const from = gradeFor(g.stageFadeFrom), t = 1 - g.stageFade / STAGE_FADE;
-    grade = {};
-    for (const k in to) grade[k] = typeof to[k] === 'number' ? from[k] + (to[k] - from[k]) * t : mixColor(from[k], to[k], t);
-  }
-  return { bottom: sl.near.baseY, grade };
-}
-
 function nightFor(stageIndex) {
   return stageIndex >= 2 ? 1 : 0;
 }
@@ -475,7 +467,8 @@ function view() {
   const stageIndex = g ? g.state.stageIndex : 0;
   const s = STAGES[stageIndex];
   const v = {
-    W, H, time, safeTop,
+    W, H, time, safeTop, P, Lw, Lh,
+    cloudTint: s.id,
     camY: g ? g.camY : 0,
     sky: currentSky(stageIndex),
     body: g ? bodyFor(stageIndex) : null,
@@ -484,10 +477,9 @@ function view() {
     ground: { top: '#3f7f3a', edge: '#5fa451' },
     groundY: g ? toScreenY(-g.BH) : H * 0.82,
     skyline: skylineFor(stageIndex),
-    bg: bgFor(stageIndex),
     tower: { blocks: [], pivotX: 0, pivotY: 0, angle: 0 },
     loose: g ? g.loose : [],
-    crane: { pivotX: W / 2, pivotY: pivotY(), hang: null, ropeColor: stageIndex >= 3 ? '#cfd6e6' : '#30343f' },
+    crane: { pivotX: W / 2, pivotY: pivotY(), hang: null, ropeColor: stageIndex >= 3 ? '#cfd6e6' : '#3a3340' },
     particles: g ? g.particles : [],
     popups: g ? g.popups : [],
     hud: null,
@@ -568,8 +560,10 @@ function frame(now) {
   const dt = clampDt((now - last) / 1000);
   last = now;
   update(dt);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawFrame(ctx, view());
+  drawFrame(lctx, view());
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(lo, 0, 0, Lw, Lh, 0, 0, Math.round(Lw * P * dpr), Math.round(Lh * P * dpr));
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

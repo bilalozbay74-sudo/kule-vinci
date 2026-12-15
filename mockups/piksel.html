@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Piksel çizimler</title>
+<style>body{margin:0;background:#0a0d1a}canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { makeCanvas, drawText, skyCanvas } from '../src/pixel/gfx.js';
+import { blockSprite } from '../src/pixel/blocks.js';
+import { residentSprite } from '../src/pixel/people.js';
+import { cloudSprite, planetSprite, icon, cityLayer } from '../src/pixel/scenery.js';
+const S = 4, W = 200, H = 150;
+const [lo, ctx] = makeCanvas(W, H);
+ctx.drawImage(skyCanvas('#4aa8ff', '#bfe6ff', W, H), 0, 0);
+ctx.drawImage(cityLayer(7.7, W, 50, '#6f93bf', 0, true), 0, H - 50);
+ctx.drawImage(blockSprite({ color: '#f2b134', index: 0, occupants: [1, 2] }), 4, 4);
+ctx.drawImage(blockSprite({ color: '#e8893a', index: 1, occupants: [3] }), 48, 4);
+ctx.drawImage(blockSprite({ color: '#d9644a', night: 1, index: 2, occupants: [5, 6] }), 92, 4);
+ctx.drawImage(blockSprite({ color: '#6c7fd8', night: 1, index: 4 }), 136, 4);
+let x = 4;
+for (const [k, o, f] of [['umbrella', 0, 0], ['umbrella', 3, 1], ['umbrella', 7, 0], ['parachute', 1, 0], ['parachute', 4, 1], ['astronaut', 0, 0], ['astronaut', 1, 1]]) {
+  const s = residentSprite(k, o, f);
+  ctx.drawImage(s.canvas, x, 52);
+  x += s.canvas.width + 3;
+}
+ctx.drawImage(cloudSprite(0, 'noon'), 4, 92);
+ctx.drawImage(cloudSprite(1, 'evening'), 36, 92);
+const m = planetSprite('mars', 16); ctx.drawImage(m.canvas, 150, 84);
+['tap', 'target', 'spark', 'warn', 'boom', 'clock', 'rocket', 'sun', 'house'].forEach((n, i) => ctx.drawImage(icon(n), 70 + i * 10, 92));
+drawText(ctx, 'MÜKEMMEL ×3', 4, 112, { scale: 2, color: '#ffffff' });
+drawText(ctx, 'Öğlen İkindi Şehir Çağrı', 4, 132, { color: '#ffd23f' });
+const c = document.getElementById('c'), cx = c.getContext('2d');
+c.width = W * S; c.height = H * S; cx.imageSmoothingEnabled = false;
+cx.drawImage(lo, 0, 0, W * S, H * S);
+</script></body></html>

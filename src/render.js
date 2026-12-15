@@ -1,377 +1,242 @@
-import { drawClassic } from './blockStyles.js';
-import { drawPlanet } from './planets.js';
-import { drawResident } from './residentsDraw.js';
-import { img } from './images.js';
+// 16-bit piksel çizim. Oyun kurallarından habersiz: main.js'in verdiği görünümü (CSS pikselinde)
+// küçük bir "sanat pikseli" tuvaline çizer. 1 sanat pikseli = v.P CSS pikseli.
+import { makeCanvas, drawText, skyCanvas, line, mixC, shadeC, INK } from './pixel/gfx.js';
+import { measure, wrapText } from './pixel/font.js';
+import { blockSprite } from './pixel/blocks.js';
+import { residentSprite } from './pixel/people.js';
+import { cityLayer, cloudSprite, planetSprite, icon } from './pixel/scenery.js';
 
-// Canvas çizimi. Oyun kurallarından habersiz: yalnızca main.js'in verdiği görünümü çizer.
+export const mixColor = mixC;
+export const shade = shadeC;
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-export function mixColor(a, b, t) {
-  const A = hexToRgb(a), B = hexToRgb(b);
-  const c = A.map((v, i) => Math.round(v + (B[i] - v) * t));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
-export function shade(hex, amt) {
-  const [r, g, b] = hexToRgb(hex);
-  const f = v => Math.max(0, Math.min(255, Math.round(v + amt * 255)));
-  return `rgb(${f(r)},${f(g)},${f(b)})`;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
+let P = 2;
+const q = x => Math.round(x / P);
 
 // Sabit yıldız alanı (0..1 koordinatlarında)
-const STARS = Array.from({ length: 90 }, (_, i) => {
+const STARS = Array.from({ length: 110 }, (_, i) => {
   const s = Math.sin(i * 12.9898) * 43758.5453;
   const t = Math.sin(i * 78.233) * 12345.6789;
-  return { x: s - Math.floor(s), y: t - Math.floor(t), r: 0.5 + ((i * 7) % 5) * 0.3, tw: i * 0.37 };
+  return { x: s - Math.floor(s), y: t - Math.floor(t), big: i % 9 === 0, tw: i * 0.37 };
 });
 
+function px(ctx, color, x, y, w = 1, h = 1) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+
 function drawSky(ctx, v) {
-  const { W, H, sky } = v;
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, sky.top);
-  g.addColorStop(1, sky.bottom);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  const { Lw, Lh, sky } = v;
+  ctx.drawImage(skyCanvas(sky.top, sky.bottom, Lw, Lh), 0, 0);
 
   if (sky.stars > 0) {
     for (const s of STARS) {
-      const a = sky.stars * (0.55 + 0.45 * Math.sin(v.time * 2 + s.tw));
-      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      const tw = Math.sin(v.time * 2 + s.tw);
+      const x = Math.floor(s.x * Lw), y = Math.floor(s.y * Lh);
+      ctx.globalAlpha = sky.stars * (tw > 0.3 ? 1 : 0.55);
+      px(ctx, tw > 0.75 ? '#ffffff' : '#c9d3ff', x, y);
+      if (s.big && tw > 0.2) {
+        ctx.globalAlpha = sky.stars * 0.6;
+        px(ctx, '#c9d3ff', x - 1, y); px(ctx, '#c9d3ff', x + 1, y); px(ctx, '#c9d3ff', x, y - 1); px(ctx, '#c9d3ff', x, y + 1);
+      }
     }
+    ctx.globalAlpha = 1;
   }
 
-  if (sky.clouds > 0 && !(v.bg && img('bgCity'))) {
-    ctx.fillStyle = `rgba(255,255,255,${(0.75 * sky.clouds).toFixed(3)})`;
-    for (let i = 0; i < 4; i++) {
-      const x = ((i * 0.31 + v.time * 0.012 * (1 + i * 0.3)) % 1.3 - 0.15) * W;
-      const y = (0.14 + i * 0.13) * H + (v.camY * 0.05) % H;
-      const yy = ((y % H) + H) % H;
-      ctx.beginPath();
-      ctx.ellipse(x, yy, W * 0.12, H * 0.022, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + W * 0.07, yy - H * 0.015, W * 0.08, H * 0.02, 0, 0, Math.PI * 2);
-      ctx.fill();
+  if (sky.clouds > 0) {
+    ctx.globalAlpha = Math.min(1, sky.clouds);
+    for (let i = 0; i < 5; i++) {
+      const spr = cloudSprite(i, v.cloudTint);
+      const span = Lw + 40;
+      const x = Math.round(((i * 0.29 + v.time * 0.01 * (1 + i * 0.25)) % 1) * span) - 30;
+      const y0 = (0.1 + i * 0.12) * Lh + q(v.camY) * 0.05;
+      const y = Math.round(((y0 % Lh) + Lh) % Lh) - 6;
+      ctx.drawImage(spr, x, y);
     }
+    ctx.globalAlpha = 1;
   }
 
-  if (v.shootingStars) {
-    for (const s of v.shootingStars) {
-      const sp = Math.hypot(s.vx, s.vy) || 1;
-      const tx = s.x - (s.vx / sp) * s.len, ty = s.y - (s.vy / sp) * s.len;
-      const g = ctx.createLinearGradient(s.x, s.y, tx, ty);
-      g.addColorStop(0, `rgba(255,255,255,${Math.min(1, s.life * 1.2).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(160,200,255,0)');
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 2.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(s.x, s.y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, s.life * 1.5).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+  for (const s of v.shootingStars || []) {
+    const sp = Math.hypot(s.vx, s.vy) || 1;
+    const hx = q(s.x), hy = q(s.y), len = Math.max(4, q(s.len));
+    for (let k = len; k >= 0; k--) {
+      ctx.globalAlpha = Math.min(1, s.life * 1.2) * (1 - k / len);
+      px(ctx, k < 3 ? '#ffffff' : '#9fc4ff', Math.round(hx - (s.vx / sp) * k), Math.round(hy - (s.vy / sp) * k));
     }
+    ctx.globalAlpha = 1;
   }
 
-  if (v.body) drawPlanet(ctx, v.body.id, v.body.x, v.body.y, v.body.r, v.time, v.body.alpha);
+  if (v.body) {
+    const b = v.body;
+    const spr = planetSprite(b.id, q(b.r));
+    ctx.globalAlpha = b.alpha;
+    const cx = q(b.x), cy = q(b.y);
+    if (b.id === 'sun') {
+      const r = spr.half;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + v.time * 0.05;
+        const l = r * (1.05 + 0.12 * Math.sin(v.time * 1.3 + i * 1.7));
+        line(ctx, cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8, cx + Math.cos(a) * l, cy + Math.sin(a) * l, i % 2 ? '#ffb02e' : '#ffd23f');
+      }
+    }
+    ctx.drawImage(spr.canvas, cx - spr.half, cy - spr.half);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawCity(ctx, v) {
+  const s = v.skyline;
+  if (!s) return;
+  const lit = s.near.lit;
+  const litQ = Math.round(lit * 8) / 8;
+  const layers = [
+    [s.far, 3.1, 0.5, mixC('#a7c8ea', '#202858', litQ), false],
+    [s.near, 7.7, 0.32, mixC('#6f93bf', '#141a3d', litQ), true],
+  ];
+  for (const [layer, seed, hf, color, near] of layers) {
+    const h = Math.round(v.Lh * hf);
+    const base = q(layer.baseY);
+    if (base - h > v.Lh || base < -4) continue;
+    ctx.drawImage(cityLayer(seed, v.Lw, h, color, lit, near), 0, base - h);
+    px(ctx, color, 0, base, v.Lw, 6);
+  }
+}
+
+function drawGround(ctx, v) {
+  const y = q(v.groundY);
+  if (y > v.Lh + 2) return;
+  const W = v.Lw;
+  px(ctx, '#6b4a2e', 0, y + 6, W, v.Lh - y);
+  px(ctx, '#4a7a34', 0, y + 3, W, 3);
+  px(ctx, '#5fb14a', 0, y + 1, W, 2);
+  px(ctx, '#8fe06a', 0, y, W, 1);
+  for (let x = 0; x < W; x += 3) {
+    const k = (x * 7) % 11;
+    if (k < 4) px(ctx, '#3f6a2c', x, y + 3 + (k % 2), 1, 1);
+    if (k === 5) px(ctx, '#8fe06a', x, y - 1);
+    px(ctx, k < 5 ? '#5a3c24' : '#7d5838', x + (k % 3), y + 8 + (k % 5) * 3, 2, 1);
+  }
 }
 
 function drawBlock(ctx, b) {
-  const { sx, sy, w, h, color } = b;
+  const spr = blockSprite(b);
+  const w = spr.width, h = spr.height;
   ctx.save();
-  ctx.translate(sx, sy);
+  ctx.translate(q(b.sx), q(b.sy));
   if (b.rot) ctx.rotate(b.rot);
-  const x = -w / 2, y = -h / 2;
-  if (b.base) {
-    // temel: düz beton
-    roundRect(ctx, x, y, w, h, Math.min(6, h * 0.18));
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.fillRect(x + 3, y + 3, w - 6, Math.min(h * 0.18, 8));
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * w) / 4 - 1, y + h * 0.3, 2, h * 0.6);
-  } else {
-    drawClassic(ctx, 0, 0, w, { color, night: b.night || 0, index: b.index || 0, occupants: b.occupants || null });
-  }
+  ctx.drawImage(spr, -Math.floor(w / 2), -Math.floor(h / 2));
   if (b.perfectFlash) {
-    ctx.globalAlpha = b.perfectFlash;
-    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 8);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    ctx.globalAlpha = Math.min(1, b.perfectFlash);
+    ctx.fillStyle = '#ffffff';
+    const x = -Math.floor(w / 2) - 2, y = -Math.floor(h / 2) - 2;
+    ctx.fillRect(x, y, w + 4, 1); ctx.fillRect(x, y + h + 3, w + 4, 1);
+    ctx.fillRect(x, y, 1, h + 4); ctx.fillRect(x + w + 3, y, 1, h + 4);
   }
   ctx.restore();
 }
 
-// Sabit gökdelen siluetleri (0..1 genişlik, yükseklik ekran yüksekliğine oranla)
-function makeCity(seed, count, minH, maxH) {
-  const out = [];
-  let x = -0.05;
-  for (let i = 0; i < count && x < 1.05; i++) {
-    const a = Math.sin((i + 1) * seed * 12.9898) * 43758.5453;
-    const rnd = a - Math.floor(a);
-    const b = Math.sin((i + 1) * seed * 78.233) * 12345.678;
-    const rnd2 = b - Math.floor(b);
-    const w = 0.09 + rnd2 * 0.08;
-    out.push({ x, w, h: minH + rnd * (maxH - minH), antenna: rnd2 > 0.7, seed: i * seed });
-    x += w + 0.01 + rnd * 0.02;
-  }
-  return out;
-}
-const CITY_FAR = makeCity(3.1, 20, 0.22, 0.5);
-const CITY_NEAR = makeCity(7.7, 20, 0.12, 0.34);
-
-function drawCity(ctx, v, layer, city, windowScale) {
-  if (!layer || layer.baseY < -10 || layer.baseY - v.H * 0.6 > v.H) return;
-  const { W, H } = v;
-  for (const b of city) {
-    const x = b.x * W, w = b.w * W, h = b.h * H;
-    const top = layer.baseY - h;
-    if (top > H) continue;
-    ctx.fillStyle = layer.color;
-    ctx.fillRect(x, top, w, h + 4);
-    if (b.antenna) ctx.fillRect(x + w / 2 - 1.5, top - h * 0.12, 3, h * 0.12);
-    // pencereler
-    const cw = 6 * windowScale, ch = 8 * windowScale, gx = 5 * windowScale, gy = 7 * windowScale;
-    const cols = Math.max(1, Math.floor((w - gx) / (cw + gx)));
-    const rows = Math.floor((h - gy) / (ch + gy));
-    const ox = x + (w - cols * (cw + gx) + gx) / 2;
-    for (let rI = 0; rI < rows; rI++) {
-      const wy = top + gy + rI * (ch + gy);
-      if (wy > H) break;
-      for (let c = 0; c < cols; c++) {
-        const k = Math.sin((b.seed + rI * 31 + c * 17) * 1.731) * 1000;
-        const on = (k - Math.floor(k)) < 0.45;
-        const a = on ? 0.15 + 0.75 * layer.lit : 0.12;
-        ctx.fillStyle = on && layer.lit > 0.2 ? `rgba(255,214,120,${a.toFixed(3)})` : `rgba(255,255,255,${(0.18 * (1 - layer.lit) + 0.04).toFixed(3)})`;
-        ctx.fillRect(ox + c * (cw + gx), wy, cw, ch);
-      }
-    }
-  }
-}
-
-// Şehir arka plan resmi: zemine oturur, aşamaya göre renk katmanlarıyla ikindi/akşam/gece olur.
-function drawBackdrop(ctx, v) {
-  const im = img('bgCity');
-  if (!im || !v.bg) return false;
-  const { W, H } = v;
-  const { bottom, grade } = v.bg;
-  if (bottom < -10) return true; // tamamen aşağı indi (uzay)
-  const scale = Math.max(W / im.width, Math.min(bottom, H) / im.height);
-  const w = im.width * scale, h = im.height * scale;
-  const x = (W - w) / 2, top = bottom - h;
-  ctx.drawImage(im, x, top, w, h);
-
+function drawResident(ctx, r) {
+  const frame = Math.floor(r.time * 4 + r.outfit) % 2;
+  const s = residentSprite(r.kind, r.outfit, frame);
+  const x = q(r.x), y = q(r.y) + (Math.sin(r.time * 3 + r.outfit) > 0 ? 0 : 1);
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, top, w, h);
-  ctx.clip();
-  if (grade.mulA > 0) {
-    const g = ctx.createLinearGradient(0, top, 0, bottom);
-    g.addColorStop(0, grade.mulTop);
-    g.addColorStop(0.55, grade.mulMid);
-    g.addColorStop(1, grade.mulBottom);
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = grade.mulA;
-    ctx.fillStyle = g;
-    ctx.fillRect(x, top, w, h);
-  }
-  if (grade.glowA > 0) {
-    // ufuk parıltısı
-    const cy = top + h * 0.68;
-    const rg = ctx.createRadialGradient(W * 0.5, cy, 0, W * 0.5, cy, w * 0.8);
-    rg.addColorStop(0, grade.glow);
-    rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = grade.glowA;
-    ctx.fillStyle = rg;
-    ctx.fillRect(x, top, w, h);
-  }
+  ctx.globalAlpha = r.alpha ?? 1;
+  ctx.translate(x, y);
+  if (r.side < 0) ctx.scale(-1, 1);
+  ctx.drawImage(s.canvas, -s.ax, -s.ay);
   ctx.restore();
-
-  if (grade.lights > 0) {
-    // gece: şehirde yanan pencereler
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const L of CITY_LIGHTS) {
-      const a = grade.lights * L.a * (0.75 + 0.25 * Math.sin(v.time * 0.7 + L.ph));
-      ctx.fillStyle = `rgba(255,200,110,${a.toFixed(3)})`;
-      ctx.fillRect(x + L.x * w, top + L.y * h, Math.max(1.5, L.s * w), Math.max(1.5, L.s * w * 1.3));
-    }
-    ctx.restore();
-  }
-  if (grade.stars > 0) {
-    for (const s of STARS) {
-      const sy = top + s.y * h * 0.6;
-      const a = grade.stars * (0.55 + 0.45 * Math.sin(v.time * 2 + s.tw));
-      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(s.x * W, sy, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  // üst kenarı gökyüzüne yumuşakça kaynaştır
-  if (top > -2) {
-    const fh = h * 0.12;
-    const fg = ctx.createLinearGradient(0, top, 0, top + fh);
-    fg.addColorStop(0, v.sky.top);
-    fg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = fg;
-    ctx.fillRect(0, top - 1, W, fh);
-  }
-  return true;
-}
-
-// Resimdeki binaların olduğu alt bölgede rastgele ama sabit pencere ışıkları (0..1 oranlarıyla)
-const CITY_LIGHTS = Array.from({ length: 200 }, (_, i) => {
-  const r = k => { const a = Math.sin((i + 1) * k) * 43758.5453; return a - Math.floor(a); };
-  const y = 0.75 + r(12.9898) * 0.24;
-  return { x: r(78.233), y, s: 0.004 + r(3.71) * 0.004, a: 0.35 + r(9.13) * 0.6, ph: r(5.3) * 6.28 };
-});
-
-function drawGround(ctx, v) {
-  if (v.groundY > v.H + 10) return;
-  const y = v.groundY;
-  ctx.fillStyle = v.ground.top;
-  ctx.fillRect(0, y, v.W, v.H - y + 2);
-  ctx.fillStyle = v.ground.edge;
-  ctx.fillRect(0, y, v.W, 6);
 }
 
 function drawCrane(ctx, v) {
   const { pivotX, pivotY, hang, ropeColor } = v.crane;
-  // kiriş
-  ctx.fillStyle = '#2b2f3a';
-  ctx.fillRect(0, pivotY - 14, v.W, 10);
-  ctx.strokeStyle = '#f2b134';
-  ctx.lineWidth = 2;
-  for (let x = -20; x < v.W + 20; x += 20) {
-    ctx.beginPath();
-    ctx.moveTo(x, pivotY - 14);
-    ctx.lineTo(x + 10, pivotY - 4);
-    ctx.lineTo(x + 20, pivotY - 14);
-    ctx.stroke();
+  const W = v.Lw, cx = q(pivotX), py = q(pivotY);
+  // kafes kiriş
+  px(ctx, INK, 0, py - 10, W, 1);
+  px(ctx, '#f2b134', 0, py - 9, W, 2);
+  px(ctx, '#b8761a', 0, py - 7, W, 1);
+  px(ctx, '#f2b134', 0, py - 2, W, 1);
+  px(ctx, '#b8761a', 0, py - 1, W, 1);
+  px(ctx, INK, 0, py, W, 1);
+  for (let x = -6; x < W + 6; x += 8) {
+    line(ctx, x, py - 7, x + 4, py - 3, '#f2b134');
+    line(ctx, x + 4, py - 3, x + 8, py - 7, '#d99a22');
   }
   // araba
-  ctx.fillStyle = '#f2b134';
-  roundRect(ctx, pivotX - 16, pivotY - 8, 32, 12, 3);
-  ctx.fill();
+  px(ctx, INK, cx - 8, py - 2, 16, 7);
+  px(ctx, '#f2b134', cx - 7, py - 1, 14, 5);
+  px(ctx, '#ffd86b', cx - 7, py - 1, 14, 1);
+  px(ctx, '#b8761a', cx - 7, py + 3, 14, 1);
+  px(ctx, '#3a3f4d', cx - 6, py - 3, 3, 2); px(ctx, '#3a3f4d', cx + 3, py - 3, 3, 2);
   if (hang) {
-    ctx.strokeStyle = ropeColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pivotX, pivotY);
-    ctx.lineTo(hang.sx, hang.sy - hang.h / 2 - 6);
-    ctx.stroke();
-    ctx.fillStyle = '#c9cdd6';
-    ctx.beginPath();
-    ctx.arc(hang.sx, hang.sy - hang.h / 2 - 6, 4, 0, Math.PI * 2);
-    ctx.fill();
+    const hx = q(hang.sx), hy = q(hang.sy) - 20 - 4;
+    line(ctx, cx, py + 5, hx, hy, ropeColor);
+    px(ctx, INK, hx - 2, hy - 1, 5, 4);
+    px(ctx, '#c9cdd6', hx - 1, hy, 3, 2);
     drawBlock(ctx, hang);
   }
 }
 
-function text(ctx, s, x, y, size, color, align = 'center', weight = 700) {
-  ctx.font = `${weight} ${size}px ${FONT}`;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillText(s, x + 1.5, y + 2);
-  ctx.fillStyle = color;
-  ctx.fillText(s, x, y);
+function sizeToScale(size, str, maxW) {
+  let s = size >= 36 ? 3 : size >= 26 ? 2 : 1;
+  while (s > 1 && measure(str, s) > maxW) s--;
+  return s;
 }
 
 function drawHud(ctx, v) {
   const h = v.hud;
   if (!h) return;
-  const top = v.safeTop + 26;
-  text(ctx, String(h.score), 16, top + 2, 30, '#ffffff', 'left', 800);
-  text(ctx, `🏠 ${h.residents ?? 0}`, 16, top + 32, 17, '#ffffff', 'left', 700);
-  if (h.multiplier > 1) text(ctx, `×${h.multiplier}`, 16, top + 60, 22, '#ffd23f', 'left', 800);
-  text(ctx, h.stageName, v.W / 2, top, 18, '#ffffff');
-  text(ctx, `${h.stageProgress}/25`, v.W / 2, top + 22, 14, 'rgba(255,255,255,0.85)', 'center', 600);
+  const top = q(v.safeTop) + 4;
+  drawText(ctx, String(h.score), 4, top, { scale: 2 });
+  ctx.drawImage(icon('house'), 3, top + 18);
+  drawText(ctx, String(h.residents ?? 0), 14, top + 19, { color: '#bfefff' });
+  if (h.multiplier > 1) drawText(ctx, `×${h.multiplier}`, 8 + measure(String(h.score), 2), top, { scale: 2, color: '#ffd23f' });
+  drawText(ctx, h.stageName, Math.floor(v.Lw / 2), top, { align: 'center' });
+  drawText(ctx, `${h.stageProgress}/25`, Math.floor(v.Lw / 2), top + 10, { align: 'center', color: '#c9d3e6' });
 }
 
 function drawMute(ctx, v) {
   if (!v.mute) return;
-  const { x, y, r, muted } = v.mute;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(x - 9, y - 4);
-  ctx.lineTo(x - 4, y - 4);
-  ctx.lineTo(x + 2, y - 10);
-  ctx.lineTo(x + 2, y + 10);
-  ctx.lineTo(x - 4, y + 4);
-  ctx.lineTo(x - 9, y + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  if (muted) {
-    ctx.beginPath();
-    ctx.moveTo(x + 5, y - 5); ctx.lineTo(x + 12, y + 5);
-    ctx.moveTo(x + 12, y - 5); ctx.lineTo(x + 5, y + 5);
-    ctx.stroke();
+  const x = q(v.mute.x) - 7, y = q(v.mute.y) - 7;
+  px(ctx, INK, x, y, 15, 15);
+  px(ctx, 'rgba(60,70,120,0.85)', x + 1, y + 1, 13, 13);
+  px(ctx, 'rgba(255,255,255,0.25)', x + 1, y + 1, 13, 1);
+  // hoparlör
+  px(ctx, '#ffffff', x + 3, y + 6, 2, 3);
+  px(ctx, '#ffffff', x + 5, y + 5, 1, 5);
+  px(ctx, '#ffffff', x + 6, y + 4, 1, 7);
+  if (v.mute.muted) {
+    for (let k = 0; k < 4; k++) { px(ctx, '#ff5a5a', x + 8 + k, y + 5 + k); px(ctx, '#ff5a5a', x + 11 - k, y + 5 + k); }
   } else {
-    ctx.beginPath();
-    ctx.arc(x + 3, y, 6, -0.9, 0.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x + 3, y, 11, -0.9, 0.9);
-    ctx.stroke();
+    px(ctx, '#ffffff', x + 8, y + 6, 1, 3);
+    px(ctx, '#ffffff', x + 10, y + 4, 1, 7);
   }
 }
 
 function drawWarning(ctx, v) {
   if (!v.warning) return;
-  const a = 0.35 + 0.25 * Math.sin(v.time * 10);
-  const g = ctx.createRadialGradient(v.W / 2, v.H / 2, Math.min(v.W, v.H) * 0.35, v.W / 2, v.H / 2, Math.max(v.W, v.H) * 0.75);
-  g.addColorStop(0, 'rgba(255,0,0,0)');
-  g.addColorStop(1, `rgba(255,20,20,${a.toFixed(3)})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, v.W, v.H);
-  if (Math.sin(v.time * 8) > -0.3) text(ctx, 'DİKKAT!', v.W / 2, v.H * 0.46 + v.safeTop, 34, '#ff4a4a', 'center', 900);
-  text(ctx, `${v.warning.left} hata hakkın kaldı`, v.W / 2, v.H * 0.46 + v.safeTop + 32, 15, '#ffffff', 'center', 600);
+  const on = Math.sin(v.time * 10) > 0;
+  const W = v.Lw, H = v.Lh;
+  ctx.globalAlpha = on ? 0.55 : 0.35;
+  ctx.fillStyle = '#ff2a2a';
+  for (const t of [0, 3]) {
+    ctx.globalAlpha *= t ? 0.5 : 1;
+    ctx.fillRect(t, t, W - t * 2, 3); ctx.fillRect(t, H - 3 - t, W - t * 2, 3);
+    ctx.fillRect(t, t, 3, H - t * 2); ctx.fillRect(W - 3 - t, t, 3, H - t * 2);
+  }
+  ctx.globalAlpha = 1;
+  const y = q(v.H * 0.46 + v.safeTop);
+  if (Math.sin(v.time * 8) > -0.3) drawText(ctx, 'DİKKAT!', Math.floor(W / 2), y, { scale: 2, color: '#ff4a4a', align: 'center' });
+  drawText(ctx, `${v.warning.left} hata hakkın kaldı`, Math.floor(W / 2), y + 18, { align: 'center' });
 }
 
 function drawPopups(ctx, v) {
   for (const p of v.popups) {
-    ctx.globalAlpha = Math.max(0, p.alpha);
-    text(ctx, p.text, p.sx, p.sy, p.size, p.color, 'center', 900);
-    ctx.globalAlpha = 1;
+    const s = sizeToScale(p.size, p.text, v.Lw - 4);
+    drawText(ctx, p.text, q(p.sx), q(p.sy) - Math.floor(7 * s / 2), { scale: s, color: p.color, align: 'center', alpha: Math.max(0, p.alpha) });
   }
 }
 
 function drawParticles(ctx, v) {
   for (const p of v.particles) {
-    ctx.globalAlpha = Math.max(0, p.life);
-    ctx.fillStyle = p.color;
-    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5));
+    const s = p.life > 0.5 ? 2 : 1;
+    px(ctx, p.color, q(p.x), q(p.y), s, s);
   }
   ctx.globalAlpha = 1;
 }
@@ -379,129 +244,96 @@ function drawParticles(ctx, v) {
 function drawOverlay(ctx, v) {
   const o = v.overlay;
   if (!o) return;
-  ctx.fillStyle = o.dim ?? 'rgba(5,8,20,0.55)';
-  ctx.fillRect(0, 0, v.W, v.H);
-  let y = v.H * 0.3;
-  for (const line of o.lines) {
-    if ('gap' in line) { y += line.gap; continue; }
-    text(ctx, line.text, v.W / 2, y, line.size, line.color ?? '#ffffff', 'center', line.weight ?? 700);
-    y += line.size * 1.5;
+  ctx.fillStyle = o.dim ?? 'rgba(8,10,28,0.62)';
+  ctx.fillRect(0, 0, v.Lw, v.Lh);
+  let y = q(v.H * 0.28);
+  const cx = Math.floor(v.Lw / 2);
+  for (const l of o.lines) {
+    if ('gap' in l) { y += Math.round(l.gap / P) + 2; continue; }
+    const s = sizeToScale(l.size, l.text, v.Lw - 6);
+    drawText(ctx, l.text, cx, y, { scale: s, color: l.color ?? '#ffffff', align: 'center' });
+    y += 7 * s + 6;
   }
-  if (o.hint) {
-    const a = 0.6 + 0.4 * Math.sin(v.time * 4);
-    ctx.globalAlpha = a;
-    text(ctx, o.hint, v.W / 2, v.H * 0.66, 20, '#ffffff', 'center', 700);
-    ctx.globalAlpha = 1;
-  }
+  if (o.hint && Math.sin(v.time * 4) > -0.4) drawText(ctx, o.hint, cx, q(v.H * 0.68), { align: 'center' });
 }
 
-function wrap(ctx, text, maxW) {
-  const words = text.split(' ');
-  const lines = [];
-  let line = '';
-  for (const w of words) {
-    const t = line ? line + ' ' + w : w;
-    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
-  }
-  if (line) lines.push(line);
-  return lines;
+function panel(ctx, x, y, w, h) {
+  px(ctx, INK, x + 1, y, w - 2, h);
+  px(ctx, INK, x, y + 1, w, h - 2);
+  px(ctx, '#8d9ae8', x + 1, y + 1, w - 2, h - 2);
+  px(ctx, 'rgba(22,24,58,0.94)', x + 2, y + 2, w - 4, h - 4);
+  px(ctx, 'rgba(255,255,255,0.08)', x + 2, y + 2, w - 4, 1);
 }
+
+const RULE_ICON = ['tap', 'target', 'spark', 'warn', 'boom', 'clock', 'rocket', 'sun'];
 
 function drawMenu(ctx, v) {
   const m = v.menu;
   if (!m) return;
-  const { W, H } = v;
-  ctx.fillStyle = 'rgba(5,8,20,0.62)';
+  const W = v.Lw, H = v.Lh, cx = Math.floor(W / 2);
+  ctx.fillStyle = 'rgba(8,10,28,0.55)';
   ctx.fillRect(0, 0, W, H);
 
-  const titleSize = Math.max(28, Math.min(44, W * 0.1, H * 0.065));
-  let y = v.safeTop + Math.max(28, H * 0.06) + titleSize / 2;
-  text(ctx, m.title, W / 2, y, titleSize, '#ffd23f', 'center', 900);
-  y += titleSize * 0.85;
-  text(ctx, m.subtitle, W / 2, y, Math.max(13, titleSize * 0.38), '#ffffff', 'center', 600);
-  y += titleSize * 0.7;
+  let y = q(v.mute ? v.mute.y + v.mute.r : v.safeTop) + 6;
+  const ts = measure(m.title, 3) <= W - 8 ? 3 : 2;
+  drawText(ctx, m.title, cx, y, { scale: ts, color: '#ffd23f', align: 'center' });
+  y += 7 * ts + 8;
+  drawText(ctx, m.subtitle, cx, y, { align: 'center' });
+  y += 14;
 
-  // kurallar paneli
-  const btn = m.button;
-  const bottom = btn.y - (m.best ? 40 : 18);
-  const px = Math.max(12, W * 0.05), pw = W - px * 2;
-  const pad = 14, iconW = 30;
-  const avail = bottom - y - pad * 2;
-  let size = Math.max(12, Math.min(16, W * 0.04));
-  let rows;
-  for (;;) {
-    ctx.font = `600 ${size}px ${FONT}`;
-    rows = m.rules.map(rule => ({ icon: rule.icon, lines: wrap(ctx, rule.text, pw - pad * 2 - iconW) }));
-    const total = rows.reduce((s, r2) => s + r2.lines.length * size * 1.3 + size * 0.55, 0);
-    if (total <= avail || size <= 10) break;
-    size -= 0.5;
-  }
-  const panelH = rows.reduce((s, r2) => s + r2.lines.length * size * 1.3 + size * 0.55, 0) + pad * 2;
-  roundRect(ctx, px, y, pw, panelH, 16);
-  ctx.fillStyle = 'rgba(255,255,255,0.1)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  let ry = y + pad;
-  ctx.textBaseline = 'top';
-  for (const row of rows) {
-    ctx.font = `${size * 1.1}px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(row.icon, px + pad, ry);
-    ctx.font = `600 ${size}px ${FONT}`;
-    for (const line of row.lines) {
-      ctx.fillText(line, px + pad + iconW, ry + size * 0.05);
-      ry += size * 1.3;
+  const btn = { x: q(m.button.x), y: q(m.button.y), w: q(m.button.w), h: q(m.button.h) };
+  const bottom = btn.y - (m.best ? 16 : 6);
+  const pxl = 5, pw = W - pxl * 2, pad = 5, iconW = 12;
+  const textW = pw - pad * 2 - iconW;
+  const rows = m.rules.map((r, i) => ({ icon: RULE_ICON[i] || 'spark', lines: wrapText(r.text, textW) }));
+  let lh = 10, gap = 4;
+  const total = () => rows.reduce((s, r) => s + r.lines.length * lh + gap, 0) - gap + pad * 2;
+  if (y + total() > bottom) { lh = 9; gap = 2; }
+  const ph = Math.min(total(), bottom - y);
+  panel(ctx, pxl, y, pw, ph);
+  let ry = y + pad + 1;
+  for (const r of rows) {
+    ctx.drawImage(icon(r.icon), pxl + pad, ry - 1);
+    for (const l of r.lines) {
+      drawText(ctx, l, pxl + pad + iconW, ry, { outline: null, color: '#eef1ff' });
+      ry += lh;
     }
-    ry += size * 0.55;
+    ry += gap;
   }
 
-  if (m.best) text(ctx, m.best, W / 2, btn.y - 20, 15, '#ffd23f', 'center', 700);
+  if (m.best) drawText(ctx, m.best, cx, btn.y - 12, { color: '#ffd23f', align: 'center' });
 
-  // Başla düğmesi
-  const pulse = 1 + 0.03 * Math.sin(v.time * 4);
-  ctx.save();
-  ctx.translate(btn.x + btn.w / 2, btn.y + btn.h / 2);
-  ctx.scale(pulse, pulse);
-  roundRect(ctx, -btn.w / 2, -btn.h / 2 + 4, btn.w, btn.h, btn.h / 2);
-  ctx.fillStyle = '#b8761a';
-  ctx.fill();
-  roundRect(ctx, -btn.w / 2, -btn.h / 2, btn.w, btn.h, btn.h / 2);
-  const g = ctx.createLinearGradient(0, -btn.h / 2, 0, btn.h / 2);
-  g.addColorStop(0, '#ffe066');
-  g.addColorStop(1, '#f2a91c');
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.font = `900 24px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#5a3200';
-  ctx.fillText(btn.label, 0, 1);
-  ctx.restore();
+  // BAŞLA düğmesi (zıplar)
+  const by = btn.y + (Math.sin(v.time * 5) > 0 ? 0 : 1);
+  px(ctx, INK, btn.x + 1, by, btn.w - 2, btn.h + 2);
+  px(ctx, INK, btn.x, by + 1, btn.w, btn.h);
+  px(ctx, '#b8761a', btn.x + 1, by + 1, btn.w - 2, btn.h);
+  px(ctx, '#ffd23f', btn.x + 1, by + 1, btn.w - 2, btn.h - 3);
+  px(ctx, '#fff1a0', btn.x + 2, by + 2, btn.w - 4, 1);
+  px(ctx, '#f2a91c', btn.x + 1, by + btn.h - 4, btn.w - 2, 1);
+  drawText(ctx, m.button.label, cx, by + Math.floor((btn.h - 3) / 2) - 6, { scale: 2, color: '#5a3200', outline: null, align: 'center' });
 }
 
 export function drawFrame(ctx, v) {
+  P = v.P;
+  ctx.imageSmoothingEnabled = false;
   ctx.save();
-  if (v.shake) ctx.translate((Math.random() - 0.5) * v.shake, (Math.random() - 0.5) * v.shake);
+  if (v.shake) ctx.translate(Math.round((Math.random() - 0.5) * v.shake / P), Math.round((Math.random() - 0.5) * v.shake / P));
   drawSky(ctx, v);
-  if (!drawBackdrop(ctx, v) && v.skyline) {
-    drawCity(ctx, v, v.skyline.far, CITY_FAR, 0.7);
-    drawCity(ctx, v, v.skyline.near, CITY_NEAR, 1);
-  }
+  drawCity(ctx, v);
   drawGround(ctx, v);
 
   // kule: iniş noktası etrafında yalpalar
   ctx.save();
-  ctx.translate(v.tower.pivotX, v.tower.pivotY);
+  const pxv = q(v.tower.pivotX), pyv = q(v.tower.pivotY);
+  ctx.translate(pxv, pyv);
   ctx.rotate(v.tower.angle);
-  ctx.translate(-v.tower.pivotX, -v.tower.pivotY);
+  ctx.translate(-pxv, -pyv);
   for (const b of v.tower.blocks) drawBlock(ctx, b);
   ctx.restore();
 
   for (const b of v.loose) drawBlock(ctx, b);
-  for (const p of v.residents || []) drawResident(ctx, p);
+  for (const r of v.residents || []) drawResident(ctx, r);
   drawCrane(ctx, v);
   drawParticles(ctx, v);
   drawPopups(ctx, v);
@@ -513,3 +345,5 @@ export function drawFrame(ctx, v) {
   drawOverlay(ctx, v);
   drawMenu(ctx, v);
 }
+
+export { makeCanvas };
