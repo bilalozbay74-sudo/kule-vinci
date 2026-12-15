@@ -99,3 +99,21 @@ Kule yıkılmadan her 25 dokunuşta bir sonraki aşamaya geçilir:
 - Kod düzeni, dosya yapısı, renk paletinin ayrıntısı
 - Sallanma ve düşüşün ince ayarı (başlangıç hızı, düşüş süresi) — oynanış testine göre
 - Ses tonları ve animasyon süreleri
+
+## Ek: Uçan sakinler (2026-12-15, oyuncu isteği, onaylandı: seçenek B)
+
+**Amaç:** Apartmanlar boş kalmasın; her yeni kata sakinler havadan uçarak gelsin, kule canlansın.
+
+**Kurallar (oyuncunun belirlediği):**
+- Kuleye oturan her kata sakinler havadan uçarak gelir.
+- 1–50. kat: şemsiyeyle; 51–100. kat: paraşütle; 101. kattan sonra (uzay): astronot kıyafeti ve sırt roketiyle.
+- Ekranda sakin sayacı ("🏠 Sakin: N"); oyun sonunda "Kulende N kişi yaşıyor!"; en iyi sakin sayısı da saklanır. Puana etkisi yok.
+
+**Benim kararlarım:**
+- Her kata 2 sakin gelir, her pencereye bir kişi; sol pencereye soldan, sağ pencereye sağdan gelir. Uçuş ~1,8 sn, ikincisi 0,25 sn gecikmeli.
+- Sakin pencereye varınca sayılır (+1 yazısı); pencerede siluet görünür, gece o pencere kesin yanar.
+- Boşa düşen bloğa sakin gelmez. Kule yıkılırsa yoldaki sakinler geri döner ve sayılmaz.
+- Kat numarası = kuleye oturan blok sırası (`placed`).
+- Sakinler kodla çizilir; kıyafet renkleri her sakinde farklıdır.
+
+**Yaklaşımlar:** A) sadece görsel, B) görsel + sayaç — SEÇİLDİ, C) puan/denge mekaniği — oyunun dengesini değiştirdiği için elendi.
