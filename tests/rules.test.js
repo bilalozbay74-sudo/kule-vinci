@@ -104,3 +104,26 @@ test('applyDrop girdiyi değiştirmez', () => {
   applyDrop(s, 'perfect');
   assert.equal(s.drops, 0);
 });
+
+test('üst üste 2. boşa bırakışta kule yıkılır', () => {
+  const one = run(['lost']);
+  assert.equal(one.state.collapsed, false);
+  assert.equal(one.state.lostStreak, 1);
+  const two = run(['lost', 'lost']);
+  assert.equal(two.state.collapsed, true);
+  assert.ok(two.last.includes('collapse'));
+});
+
+test('arada kuleye oturan blok boşa bırakma serisini sıfırlar', () => {
+  for (const between of ['offset', 'perfect']) {
+    const r = run(['lost', between, 'lost']);
+    assert.equal(r.state.collapsed, false, between);
+    assert.equal(r.state.lostStreak, 1);
+  }
+});
+
+test('2. boşa bırakış 25. dokunuşa denk gelirse aşama geçmez', () => {
+  const r = run([...rep('perfect', 23), 'lost', 'lost']);
+  assert.equal(r.state.collapsed, true);
+  assert.equal(r.state.stageIndex, 0);
+});

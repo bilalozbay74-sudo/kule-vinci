@@ -5,7 +5,7 @@ export function createGameState() {
   return {
     drops: 0, placed: 0, score: 0,
     streak: 0, multiplier: 1, speedFactor: 1,
-    missStreak: 0, warning: false,
+    missStreak: 0, lostStreak: 0, warning: false,
     collapsed: false, finished: false,
     stageIndex: 0, ropeFactor: 1,
   };
@@ -23,6 +23,7 @@ export function applyDrop(prev, kind) {
   const events = [kind];
   s.drops++;
   if (kind !== 'lost') s.placed++;
+  s.lostStreak = kind === 'lost' ? s.lostStreak + 1 : 0;
 
   if (kind === 'perfect') {
     s.streak++;
@@ -46,7 +47,7 @@ export function applyDrop(prev, kind) {
       if (!s.warning) events.push('warning');
       s.warning = true;
     }
-    if (s.missStreak >= CONFIG.COLLAPSE_MISSES) {
+    if (s.missStreak >= CONFIG.COLLAPSE_MISSES || s.lostStreak >= CONFIG.COLLAPSE_LOST) {
       s.collapsed = true;
       events.push('collapse');
       return { state: s, events };

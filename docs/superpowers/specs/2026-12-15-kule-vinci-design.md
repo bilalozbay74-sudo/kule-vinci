@@ -47,6 +47,7 @@ Oyun önce kendimiz ve arkadaşlar için yapılıyor: linki açınca oynanacak, 
 - Blok alttakiyle aynı hizada oturursa "tam hiza" sayılır.
 - Üst üste **5** hizasız bırakışta kule tehlikeli biçimde sallanır ve ekranda uyarı çıkar.
 - Üst üste **7** hizasız bırakışta kule yıkılır ve oyun biter.
+- Blok kuleye hiç değmeden boşa düşerse ve bu **üst üste 2. kez** olursa kule yıkılır. Arada kuleye oturan bir blok (tam ya da kaymalı) bu seriyi sıfırlar. İlk boşa düşüşte ekranda uyarı çıkar. (Oyuncu isteği, yapım sırasında eklendi.)
 
 ### Çarpan ve hız
 - Üst üste **3** tam hizadan sonra çarpan devreye girer ve puanlar çarpanla artar.

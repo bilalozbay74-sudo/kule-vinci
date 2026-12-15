@@ -177,6 +177,11 @@ function land() {
     navigator.vibrate?.(30);
     audio.play('perfect');
   }
+  if (kind === 'lost' && g.state.lostStreak === 1 && !g.state.collapsed) {
+    popup('Boşa gitti!', W / 2, H * 0.42, '#ff6a5c', 30);
+    popup('Bir daha olursa kule yıkılır', W / 2, H * 0.42 + 34, '#ffffff', 16);
+    audio.play('warning');
+  }
   if (events.includes('multiplier')) audio.play('multiplier');
   if (events.includes('warning')) { audio.play('warning'); navigator.vibrate?.([60, 60, 60]); }
 
