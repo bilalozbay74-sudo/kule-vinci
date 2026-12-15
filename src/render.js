@@ -1,6 +1,7 @@
 import { drawClassic } from './blockStyles.js';
 import { drawPlanet } from './planets.js';
 import { drawResident } from './residentsDraw.js';
+import { img } from './images.js';
 
 // Canvas çizimi. Oyun kurallarından habersiz: yalnızca main.js'in verdiği görünümü çizer.
 
@@ -58,7 +59,7 @@ function drawSky(ctx, v) {
     }
   }
 
-  if (sky.clouds > 0) {
+  if (sky.clouds > 0 && !(v.bg && img('bgCity'))) {
     ctx.fillStyle = `rgba(255,255,255,${(0.75 * sky.clouds).toFixed(3)})`;
     for (let i = 0; i < 4; i++) {
       const x = ((i * 0.31 + v.time * 0.012 * (1 + i * 0.3)) % 1.3 - 0.15) * W;
@@ -169,6 +170,85 @@ function drawCity(ctx, v, layer, city, windowScale) {
     }
   }
 }
+
+// Şehir arka plan resmi: zemine oturur, aşamaya göre renk katmanlarıyla ikindi/akşam/gece olur.
+function drawBackdrop(ctx, v) {
+  const im = img('bgCity');
+  if (!im || !v.bg) return false;
+  const { W, H } = v;
+  const { bottom, grade } = v.bg;
+  if (bottom < -10) return true; // tamamen aşağı indi (uzay)
+  const scale = Math.max(W / im.width, Math.min(bottom, H) / im.height);
+  const w = im.width * scale, h = im.height * scale;
+  const x = (W - w) / 2, top = bottom - h;
+  ctx.drawImage(im, x, top, w, h);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, top, w, h);
+  ctx.clip();
+  if (grade.mulA > 0) {
+    const g = ctx.createLinearGradient(0, top, 0, bottom);
+    g.addColorStop(0, grade.mulTop);
+    g.addColorStop(0.55, grade.mulMid);
+    g.addColorStop(1, grade.mulBottom);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = grade.mulA;
+    ctx.fillStyle = g;
+    ctx.fillRect(x, top, w, h);
+  }
+  if (grade.glowA > 0) {
+    // ufuk parıltısı
+    const cy = top + h * 0.68;
+    const rg = ctx.createRadialGradient(W * 0.5, cy, 0, W * 0.5, cy, w * 0.8);
+    rg.addColorStop(0, grade.glow);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = grade.glowA;
+    ctx.fillStyle = rg;
+    ctx.fillRect(x, top, w, h);
+  }
+  ctx.restore();
+
+  if (grade.lights > 0) {
+    // gece: şehirde yanan pencereler
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const L of CITY_LIGHTS) {
+      const a = grade.lights * L.a * (0.75 + 0.25 * Math.sin(v.time * 0.7 + L.ph));
+      ctx.fillStyle = `rgba(255,200,110,${a.toFixed(3)})`;
+      ctx.fillRect(x + L.x * w, top + L.y * h, Math.max(1.5, L.s * w), Math.max(1.5, L.s * w * 1.3));
+    }
+    ctx.restore();
+  }
+  if (grade.stars > 0) {
+    for (const s of STARS) {
+      const sy = top + s.y * h * 0.6;
+      const a = grade.stars * (0.55 + 0.45 * Math.sin(v.time * 2 + s.tw));
+      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x * W, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // üst kenarı gökyüzüne yumuşakça kaynaştır
+  if (top > -2) {
+    const fh = h * 0.12;
+    const fg = ctx.createLinearGradient(0, top, 0, top + fh);
+    fg.addColorStop(0, v.sky.top);
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, top - 1, W, fh);
+  }
+  return true;
+}
+
+// Resimdeki binaların olduğu alt bölgede rastgele ama sabit pencere ışıkları (0..1 oranlarıyla)
+const CITY_LIGHTS = Array.from({ length: 200 }, (_, i) => {
+  const r = k => { const a = Math.sin((i + 1) * k) * 43758.5453; return a - Math.floor(a); };
+  const y = 0.75 + r(12.9898) * 0.24;
+  return { x: r(78.233), y, s: 0.004 + r(3.71) * 0.004, a: 0.35 + r(9.13) * 0.6, ph: r(5.3) * 6.28 };
+});
 
 function drawGround(ctx, v) {
   if (v.groundY > v.H + 10) return;
@@ -406,7 +486,7 @@ export function drawFrame(ctx, v) {
   ctx.save();
   if (v.shake) ctx.translate((Math.random() - 0.5) * v.shake, (Math.random() - 0.5) * v.shake);
   drawSky(ctx, v);
-  if (v.skyline) {
+  if (!drawBackdrop(ctx, v) && v.skyline) {
     drawCity(ctx, v, v.skyline.far, CITY_FAR, 0.7);
     drawCity(ctx, v, v.skyline.near, CITY_NEAR, 1);
   }

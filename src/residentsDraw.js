@@ -1,3 +1,4 @@
+import { img, RESIDENT_SPRITES } from './images.js';
 // Uçan sakinlerin çizimi. (x, y): kişinin gövde merkezi (ekran), s: kişinin boyu.
 
 const SHIRTS = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#9b5de5', '#06d6a0', '#ef476f', '#ffd166'];
@@ -204,6 +205,16 @@ export function drawResident(ctx, r) {
   ctx.translate(x, y);
   ctx.rotate(tilt);
   ctx.scale(side, 1); // soldan gelen sağa, sağdan gelen sola bakar
+  const keys = RESIDENT_SPRITES[kind] || [];
+  const sprite = keys.length ? img(keys[outfit % keys.length]) : null;
+  if (sprite) {
+    // çizim sağa bakıyor; gövdesi (~%45, ~%60) noktası uçuş konumuna gelir
+    const h = size * 2.6, w = h * sprite.width / sprite.height;
+    ctx.translate(0, Math.sin(time * 3 + outfit) * size * 0.04);
+    ctx.drawImage(sprite, -w * 0.45, -h * 0.6, w, h);
+    ctx.restore();
+    return;
+  }
   DRAW[kind](ctx, kind === 'astronaut' ? size * 1.3 : size, outfit, time);
   ctx.restore();
 }

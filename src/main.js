@@ -9,6 +9,9 @@ import { drawFrame, mixColor, shade } from './render.js';
 import { createShootingSky, stepShootingSky } from './shootingStars.js';
 import { residentKind, createFlight, stepFlights, flightPos } from './residents.js';
 import { createAudio } from './audio.js';
+import { loadImages } from './images.js';
+
+loadImages();
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -381,6 +384,27 @@ function skylineFor(stageIndex) {
   };
 }
 
+// Şehir resminin aşamaya göre renk ayarı: çarpma katmanı, ufuk parıltısı, pencere ışıkları, yıldızlar
+const GRADES = [
+  { mulTop: '#ffffff', mulMid: '#ffffff', mulBottom: '#ffffff', mulA: 0, glow: '#ffffff', glowA: 0, lights: 0, stars: 0 },
+  { mulTop: '#ffe2b8', mulMid: '#ffd49a', mulBottom: '#f2c487', mulA: 0.85, glow: '#ffb347', glowA: 0.3, lights: 0, stars: 0 },
+  { mulTop: '#6d5aa8', mulMid: '#ff9a72', mulBottom: '#7a4f86', mulA: 1, glow: '#ff7a3d', glowA: 0.55, lights: 0.35, stars: 0 },
+  { mulTop: '#0d1233', mulMid: '#1f2752', mulBottom: '#1a1f45', mulA: 1, glow: '#ffae5c', glowA: 0.12, lights: 1, stars: 1 },
+];
+function gradeFor(i) { return GRADES[Math.min(i, GRADES.length - 1)]; }
+
+function bgFor(stageIndex) {
+  const sl = skylineFor(stageIndex);
+  const to = gradeFor(stageIndex);
+  let grade = to;
+  if (g && g.stageFade > 0 && g.stageFadeFrom !== stageIndex) {
+    const from = gradeFor(g.stageFadeFrom), t = 1 - g.stageFade / STAGE_FADE;
+    grade = {};
+    for (const k in to) grade[k] = typeof to[k] === 'number' ? from[k] + (to[k] - from[k]) * t : mixColor(from[k], to[k], t);
+  }
+  return { bottom: sl.near.baseY, grade };
+}
+
 function nightFor(stageIndex) {
   return stageIndex >= 2 ? 1 : 0;
 }
@@ -460,6 +484,7 @@ function view() {
     ground: { top: '#3f7f3a', edge: '#5fa451' },
     groundY: g ? toScreenY(-g.BH) : H * 0.82,
     skyline: skylineFor(stageIndex),
+    bg: bgFor(stageIndex),
     tower: { blocks: [], pivotX: 0, pivotY: 0, angle: 0 },
     loose: g ? g.loose : [],
     crane: { pivotX: W / 2, pivotY: pivotY(), hang: null, ropeColor: stageIndex >= 3 ? '#cfd6e6' : '#30343f' },
