@@ -3,7 +3,7 @@ import { STAGES, TOTAL_BLOCKS, ropeStartForStage } from './stages.js';
 import { createGameState, classifyDrop, applyDrop } from './rules.js';
 import { createCrane, stepCrane, craneOffsetX, craneOffsetY } from './swing.js';
 import { towerLean, wobble, warningShake } from './tower.js';
-import { loadBest, saveBest } from './storage.js';
+import { loadBest, recordBest } from './storage.js';
 import { clampDt, canDrop, takeDue, insideRect } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
 import { createShootingSky, stepShootingSky } from './shootingStars.js';
@@ -61,6 +61,7 @@ function newGame(startStage = 0) {
     stageFadeFrom: 0, stageFade: 0,
     shake: 0,
     pendingBursts: [],
+    debug: startStage > 0,
     shootSky: createShootingSky(),
     flash: new Map(),
   };
@@ -242,14 +243,14 @@ function startCollapse() {
   }
   g.blocks = [];
   g.collapsed = true;
-  best = saveBest(storage, { score: g.state.score, stageIndex: g.state.stageIndex });
+  best = recordBest(storage, { score: g.state.score, stageIndex: g.state.stageIndex }, g.debug);
 }
 
 function finish() {
   phase = 'final';
   g.timer = 0;
   audio.play('finish');
-  best = saveBest(storage, { score: g.state.score, stageIndex: STAGES.length });
+  best = recordBest(storage, { score: g.state.score, stageIndex: STAGES.length }, g.debug);
   g.pendingBursts = Array.from({ length: 6 }, (_, i) => ({ at: i * 0.35, i }));
 }
 

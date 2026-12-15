@@ -25,3 +25,8 @@ export function saveBest(storage, { score, stageIndex }) {
   }
   return best;
 }
+
+// Test kısayoluyla (?stage=N) başlayan oyunlar gerçek rekora sayılmaz.
+export function recordBest(storage, result, isDebug) {
+  return isDebug ? loadBest(storage) : saveBest(storage, result);
+}

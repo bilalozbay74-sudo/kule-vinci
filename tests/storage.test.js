@@ -30,3 +30,12 @@ test('hata fırlatan depolama oyunu çökertmez', () => {
   assert.doesNotThrow(() => saveBest(broken, { score: 5, stageIndex: 1 }));
   assert.deepEqual(loadBest(null), { score: 0, stageIndex: 0 });
 });
+
+import { recordBest } from '../src/storage.js';
+test('test kısayoluyla oynanan oyun en iyi skora yazılmaz', () => {
+  const s = fake();
+  saveBest(s, { score: 40, stageIndex: 1 });
+  assert.deepEqual(recordBest(s, { score: 2190, stageIndex: 9 }, true), { score: 40, stageIndex: 1 });
+  assert.deepEqual(loadBest(s), { score: 40, stageIndex: 1 });
+  assert.deepEqual(recordBest(s, { score: 90, stageIndex: 2 }, false), { score: 90, stageIndex: 2 });
+});
