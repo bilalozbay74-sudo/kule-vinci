@@ -117,3 +117,28 @@ Kule yıkılmadan her 25 dokunuşta bir sonraki aşamaya geçilir:
 - Sakinler kodla çizilir; kıyafet renkleri her sakinde farklıdır.
 
 **Yaklaşımlar:** A) sadece görsel, B) görsel + sayaç — SEÇİLDİ, C) puan/denge mekaniği — oyunun dengesini değiştirdiği için elendi.
+
+## Ek: 16-bit piksel sanatı (2026-12-15)
+
+Kullanıcı yapay zekâ görsellerini fazla yapay buldu ve bütün oyunun piksel sanatı tarzında olmasını istedi. Seçilen yol C (elle tasarlanmış gerçek piksel sanatı), tarz da 16-bit (SNES benzeri).
+
+**Yaklaşımlar:**
+- A) Sadece düşük çözünürlük filtresi: hızlı, ama sahte pikselli görünür.
+- B) Yapay zekâ piksel sanatı: düzensiz pikseller verir ve günlük sınır var.
+- C) Kodla piksel piksel çizim. ✅ Seçilen bu.
+
+**Kararlar:**
+- Oyun kuralları, fizik ve dokunma alanları CSS pikselinde aynen kalır. Sadece çizim değişir.
+- Ekran küçük bir "piksel tuvaline" çizilir ve keskin kenarlarla büyütülür.
+  - Bir blok her zaman 40×40 piksel olur. Ölçek P = blok genişliği / 40, telefonda yaklaşık 185×400 piksellik bir ekran verir.
+  - Bütün konumlar piksele yuvarlanır, yumuşatma kapalıdır.
+- Sınırlı palet ve 16-bit dokunuşları: 1 piksellik koyu kontur, düz renk ışık/gölge, gökyüzünde 4×4 Bayer titreşimli (dither) renk geçişi.
+- Çizilecekler:
+  - Apartman blokları: tuğla dokusu, korniş, pencereler, balkon/klima/saksı çeşitleri, pencerede sakin silueti, gece yanan ışık.
+  - Vinç ve zemin.
+  - Sakinler: şemsiye, paraşüt, astronot. Kıyafet renkleri palet değişimiyle çeşitlenir. Bacak ve alev için 2 karelik animasyon var. Döndürme yok, yukarı-aşağı sallanma var.
+  - Şehir silueti, bulutlar, yıldızlar, kayan yıldızlar.
+  - Gezegenler: mevcut dokular düşük çözünürlüğe indirilip renk sayısı azaltılır.
+- Yazılar 5×7 piksel yazı tipiyle BÜYÜK HARF çizilir (Türkçe harfler dahil). Emoji yerine küçük piksel ikonlar kullanılır.
+- Arayüz piksel tarzında olur: HUD, menü paneli, BAŞLA düğmesi (yukarı-aşağı zıplar), ses düğmesi, uyarı çerçevesi.
+- Yapay zekâ görselleri ve `images.js` kaldırılır.
