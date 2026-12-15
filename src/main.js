@@ -158,7 +158,7 @@ function land() {
 
   if (kind === 'lost') {
     g.loose.push({
-      sx: toScreenX(f.x), sy: toScreenY(f.y + g.BH / 2), w: g.BW, h: g.BH, color: f.color,
+      sx: toScreenX(f.x), sy: toScreenY(f.y + g.BH / 2), w: g.BW, h: g.BH, color: f.color, index: g.state.drops, night: nightFor(g.state.stageIndex),
       vx: Math.sign(offset || 1) * 120, vy: 0, rot: 0, vr: Math.sign(offset || 1) * 3,
     });
   } else {
@@ -345,6 +345,10 @@ function skylineFor(stageIndex) {
   };
 }
 
+function nightFor(stageIndex) {
+  return stageIndex >= 2 ? 1 : 0;
+}
+
 function towerView() {
   const blocks = [];
   for (let i = 0; i < g.blocks.length; i++) {
@@ -355,6 +359,9 @@ function towerView() {
       sx: toScreenX(b.x), sy,
       w: b.base ? g.BW * 1.5 : g.BW, h: g.BH,
       color: b.color,
+      base: !!b.base,
+      index: i,
+      night: nightFor(g.state.stageIndex),
       perfectFlash: g.flash.get(i) || 0,
     });
   }
@@ -390,10 +397,10 @@ function view() {
     if (!g.collapsed) v.tower = towerView();
     if (phase === 'ready') {
       const h = hangingBlock();
-      v.crane.hang = { ...h, w: g.BW, h: g.BH, color: blockColor(stageIndex, g.state.placed) };
+      v.crane.hang = { ...h, w: g.BW, h: g.BH, color: blockColor(stageIndex, g.state.placed), index: g.state.placed + 1, night: nightFor(stageIndex) };
     }
     if (g.falling) {
-      v.loose = [...g.loose, { sx: toScreenX(g.falling.x), sy: toScreenY(g.falling.y + g.BH / 2), w: g.BW, h: g.BH, color: g.falling.color }];
+      v.loose = [...g.loose, { sx: toScreenX(g.falling.x), sy: toScreenY(g.falling.y + g.BH / 2), w: g.BW, h: g.BH, color: g.falling.color, index: g.state.placed + 1, night: nightFor(stageIndex) }];
     }
     const inStage = g.state.drops - stageIndex * CONFIG.BLOCKS_PER_STAGE;
     v.hud = {

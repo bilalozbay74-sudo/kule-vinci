@@ -1,3 +1,5 @@
+import { drawClassic } from './blockStyles.js';
+
 // Canvas çizimi. Oyun kurallarından habersiz: yalnızca main.js'in verdiği görünümü çizer.
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -97,21 +99,18 @@ function drawBlock(ctx, b) {
   ctx.translate(sx, sy);
   if (b.rot) ctx.rotate(b.rot);
   const x = -w / 2, y = -h / 2;
-  roundRect(ctx, x, y, w, h, Math.min(6, h * 0.18));
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.fillRect(x + 3, y + 3, w - 6, Math.min(h * 0.18, 8));
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x + 3, y + h - Math.min(h * 0.16, 8) - 3, w - 6, Math.min(h * 0.16, 8));
-  // pencereler: kare blokta 3x3 ızgara, yassı blokta tek sıra
-  ctx.fillStyle = 'rgba(255,245,200,0.55)';
-  const square = h > w * 0.6;
-  const n = square ? 3 : 4, rowsN = square ? 3 : 1;
-  const ww = w * (square ? 0.16 : 0.1), gap = (w - n * ww) / (n + 1);
-  const wh = square ? h * 0.15 : h * 0.34, vg = square ? (h * 0.78 - rowsN * wh) / (rowsN + 1) : h * 0.34;
-  for (let r2 = 0; r2 < rowsN; r2++)
-    for (let i = 0; i < n; i++) ctx.fillRect(x + gap + i * (ww + gap), y + h * 0.1 + vg + r2 * (wh + vg) - (square ? 0 : h * 0.1), ww, wh);
+  if (b.base) {
+    // temel: düz beton
+    roundRect(ctx, x, y, w, h, Math.min(6, h * 0.18));
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x + 3, y + 3, w - 6, Math.min(h * 0.18, 8));
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * w) / 4 - 1, y + h * 0.3, 2, h * 0.6);
+  } else {
+    drawClassic(ctx, 0, 0, w, { color, night: b.night || 0, index: b.index || 0 });
+  }
   if (b.perfectFlash) {
     ctx.globalAlpha = b.perfectFlash;
     roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 8);
