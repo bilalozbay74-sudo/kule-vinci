@@ -9,3 +9,7 @@ export function canDrop(phase) {
 export function takeDue(list, t) {
   return { due: list.filter(e => e.at <= t), rest: list.filter(e => e.at > t) };
 }
+
+export function insideRect(r, x, y) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}

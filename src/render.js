@@ -313,6 +313,93 @@ function drawOverlay(ctx, v) {
   }
 }
 
+function wrap(ctx, text, maxW) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawMenu(ctx, v) {
+  const m = v.menu;
+  if (!m) return;
+  const { W, H } = v;
+  ctx.fillStyle = 'rgba(5,8,20,0.62)';
+  ctx.fillRect(0, 0, W, H);
+
+  const titleSize = Math.max(28, Math.min(44, W * 0.1, H * 0.065));
+  let y = v.safeTop + Math.max(28, H * 0.06) + titleSize / 2;
+  text(ctx, m.title, W / 2, y, titleSize, '#ffd23f', 'center', 900);
+  y += titleSize * 0.85;
+  text(ctx, m.subtitle, W / 2, y, Math.max(13, titleSize * 0.38), '#ffffff', 'center', 600);
+  y += titleSize * 0.7;
+
+  // kurallar paneli
+  const btn = m.button;
+  const bottom = btn.y - (m.best ? 40 : 18);
+  const px = Math.max(12, W * 0.05), pw = W - px * 2;
+  const pad = 14, iconW = 30;
+  const avail = bottom - y - pad * 2;
+  let size = Math.max(12, Math.min(16, W * 0.04));
+  let rows;
+  for (;;) {
+    ctx.font = `600 ${size}px ${FONT}`;
+    rows = m.rules.map(rule => ({ icon: rule.icon, lines: wrap(ctx, rule.text, pw - pad * 2 - iconW) }));
+    const total = rows.reduce((s, r2) => s + r2.lines.length * size * 1.3 + size * 0.55, 0);
+    if (total <= avail || size <= 10) break;
+    size -= 0.5;
+  }
+  const panelH = rows.reduce((s, r2) => s + r2.lines.length * size * 1.3 + size * 0.55, 0) + pad * 2;
+  roundRect(ctx, px, y, pw, panelH, 16);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  let ry = y + pad;
+  ctx.textBaseline = 'top';
+  for (const row of rows) {
+    ctx.font = `${size * 1.1}px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(row.icon, px + pad, ry);
+    ctx.font = `600 ${size}px ${FONT}`;
+    for (const line of row.lines) {
+      ctx.fillText(line, px + pad + iconW, ry + size * 0.05);
+      ry += size * 1.3;
+    }
+    ry += size * 0.55;
+  }
+
+  if (m.best) text(ctx, m.best, W / 2, btn.y - 20, 15, '#ffd23f', 'center', 700);
+
+  // Başla düğmesi
+  const pulse = 1 + 0.03 * Math.sin(v.time * 4);
+  ctx.save();
+  ctx.translate(btn.x + btn.w / 2, btn.y + btn.h / 2);
+  ctx.scale(pulse, pulse);
+  roundRect(ctx, -btn.w / 2, -btn.h / 2 + 4, btn.w, btn.h, btn.h / 2);
+  ctx.fillStyle = '#b8761a';
+  ctx.fill();
+  roundRect(ctx, -btn.w / 2, -btn.h / 2, btn.w, btn.h, btn.h / 2);
+  const g = ctx.createLinearGradient(0, -btn.h / 2, 0, btn.h / 2);
+  g.addColorStop(0, '#ffe066');
+  g.addColorStop(1, '#f2a91c');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.font = `900 24px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#5a3200';
+  ctx.fillText(btn.label, 0, 1);
+  ctx.restore();
+}
+
 export function drawFrame(ctx, v) {
   ctx.save();
   if (v.shake) ctx.translate((Math.random() - 0.5) * v.shake, (Math.random() - 0.5) * v.shake);
@@ -341,4 +428,5 @@ export function drawFrame(ctx, v) {
   drawHud(ctx, v);
   drawMute(ctx, v);
   drawOverlay(ctx, v);
+  drawMenu(ctx, v);
 }

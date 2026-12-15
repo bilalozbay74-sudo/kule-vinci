@@ -21,3 +21,12 @@ test('zamanı gelen havai fişekler ayrılır', () => {
   assert.deepEqual(due, [{ at: 0.2 }]);
   assert.deepEqual(rest, [{ at: 1 }]);
 });
+
+import { insideRect } from '../src/loop.js';
+test('Başla düğmesine dokunma algılanır', () => {
+  const btn = { x: 100, y: 500, w: 200, h: 56 };
+  assert.equal(insideRect(btn, 150, 520), true);
+  assert.equal(insideRect(btn, 100, 500), true);
+  assert.equal(insideRect(btn, 99, 520), false);
+  assert.equal(insideRect(btn, 150, 600), false);
+});

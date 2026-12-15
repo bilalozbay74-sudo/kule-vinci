@@ -4,7 +4,7 @@ import { createGameState, classifyDrop, applyDrop } from './rules.js';
 import { createCrane, stepCrane, craneOffsetX, craneOffsetY } from './swing.js';
 import { towerLean, wobble, warningShake } from './tower.js';
 import { loadBest, saveBest } from './storage.js';
-import { clampDt, canDrop, takeDue } from './loop.js';
+import { clampDt, canDrop, takeDue, insideRect } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
 import { createShootingSky, stepShootingSky } from './shootingStars.js';
 import { createAudio } from './audio.js';
@@ -118,11 +118,30 @@ function onPointer(e) {
     return;
   }
   if (paused) { paused = false; return; }
-  if (phase === 'menu') { newGame(debugStage()); return; }
+  if (phase === 'menu') {
+    if (insideRect(startButton(), px, py)) { audio.play('stage'); newGame(debugStage()); }
+    return;
+  }
   if ((phase === 'over' || phase === 'final') && g.timer > 0.8) { newGame(); return; }
   if (g && canDrop(phase)) release();
 }
 canvas.addEventListener('pointerdown', onPointer);
+
+const RULES = [
+  { icon: '👆', text: 'Ekrana dokun, vinç bloğu bıraksın.' },
+  { icon: '🎯', text: 'Bloğu alttakiyle aynı hizaya oturt.' },
+  { icon: '✨', text: 'Üst üste 3 tam hizada çarpan başlar (×5\'e kadar), ama vinç de hızlanır.' },
+  { icon: '⚠️', text: 'Üst üste 5 hizasız bırakışta uyarı gelir, 7\'de kule yıkılır.' },
+  { icon: '💥', text: 'Blok üst üste 2 kez boşa düşerse kule yıkılır.' },
+  { icon: '🕒', text: 'Her 25 blokta gün ilerler: öğlen, ikindi, akşam, gece.' },
+  { icon: '🚀', text: 'Sonra uzaya çık: Ay, Mars, Venüs, Merkür…' },
+  { icon: '☀️', text: 'Güneş\'e ulaş, 1. bölümü bitir!' },
+];
+
+function startButton() {
+  const w = Math.min(W * 0.62, 260), h = 56;
+  return { x: W / 2 - w / 2, y: H - h - Math.max(22, H * 0.05), w, h };
+}
 
 function muteButton() {
   return { x: W - 30, y: safeTop + 30, r: 18, muted: audio.muted };
@@ -423,15 +442,12 @@ function view() {
 
   if (phase === 'menu') {
     v.hud = null;
-    v.overlay = {
-      dim: 'rgba(5,8,20,0.35)',
-      lines: [
-        { text: 'KULE VİNCİ', size: 44, weight: 900 },
-        { text: 'Bloğu bırak, kuleyi Güneş\'e kadar dik', size: 16, weight: 500 },
-        { gap: 24 },
-        best.score > 0 ? { text: `En iyi: ${best.score} · ${stageLabel(best.stageIndex)}`, size: 16, color: '#ffd23f' } : { gap: 0 },
-      ],
-      hint: 'Dokun ve başla',
+    v.menu = {
+      title: 'KULE VİNCİ',
+      subtitle: 'Kuleyi Güneş\'e kadar dik!',
+      rules: RULES,
+      best: best.score > 0 ? `En iyi: ${best.score} · ${stageLabel(best.stageIndex)}` : null,
+      button: { ...startButton(), label: 'BAŞLA' },
     };
   } else if (phase === 'over') {
     v.overlay = {

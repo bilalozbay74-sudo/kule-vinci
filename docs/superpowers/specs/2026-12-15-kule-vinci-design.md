@@ -89,7 +89,7 @@ Kule yıkılmadan her 25 dokunuşta bir sonraki aşamaya geçilir:
 - **Kamera:** Kule yükseldikçe görüntü yukarı kayar; vinç hep ekranın üstündedir.
 - **Görsel aşamalar:** Gökyüzü rengi aşamalar arasında yumuşak geçişle değişir. Uzay aşamalarında yıldızlar ve arkada büyüyen gezegen; bloklar o gezegenin tonuna bürünür. Görseller kodla çizilir (resim dosyası yok).
 - **Ses ve titreşim:** Basit, kodla üretilen sesler (bırakma, tam hiza, uyarı, yıkılma, aşama geçişi). Tam hizada kısa titreşim (destekleyen telefonlarda). Ses aç/kapa düğmesi.
-- **Ekranlar:** Başlangıç ("Dokun ve başla"), oyun içi gösterge (puan, çarpan, aşama adı ve aşamadaki ilerleme), oyun bitti (puan, ulaşılan aşama, en iyi skor, "Tekrar"), final ekranı.
+- **Ekranlar:** Başlangıçta kuralları listeleyen ekran ve altında "BAŞLA" düğmesi; oyun yalnız düğmeye basınca başlar (oyuncu isteği), oyun içi gösterge (puan, çarpan, aşama adı ve aşamadaki ilerleme), oyun bitti (puan, ulaşılan aşama, en iyi skor, "Tekrar"), final ekranı.
 - **Kayıt:** En iyi skor ve ulaşılan en yüksek aşama telefonda saklanır.
 - **Duraklatma:** Uygulamadan çıkılınca oyun otomatik duraklar.
 - **Dil:** Türkçe.
