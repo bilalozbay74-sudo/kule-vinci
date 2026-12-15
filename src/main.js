@@ -6,6 +6,7 @@ import { towerLean, wobble } from './tower.js';
 import { loadBest, saveBest } from './storage.js';
 import { clampDt, canDrop } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
+import { createAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -16,9 +17,7 @@ const ATTACH_TIME = 0.35;
 const COLLAPSE_TIME = 1.8;
 const STAGE_FADE = 1.5;
 
-// Ses Task 6'da bağlanır.
-let audio = { play() {}, muted: false, setMuted() {}, unlock() {} };
-export function setAudio(a) { audio = a; }
+const audio = createAudio(storage);
 
 let W = 0, H = 0, dpr = 1, safeTop = 0;
 
@@ -42,11 +41,12 @@ let best = loadBest(storage);
 let time = 0;
 
 function newGame(startStage = 0) {
-  const BW = Math.min(W * 0.42, 190);
-  const BH = Math.max(26, Math.min(H * 0.05, 44));
+  // kare bloklar
+  const BW = Math.round(Math.max(48, Math.min(W * 0.26, H * 0.1, 110)));
+  const BH = BW;
   g = {
     BW, BH,
-    baseRope: (H * 0.5) / ((1 + CONFIG.ROPE_STAGE_STEP * 8) * CONFIG.ROPE_STEP ** 24),
+    baseRope: (H * 0.45) / ((1 + CONFIG.ROPE_STAGE_STEP * 8) * CONFIG.ROPE_STEP ** 24),
     state: createGameState(),
     crane: createCrane(),
     blocks: [{ x: 0, color: '#7a7f8c', offset: 0, base: true }], // temel
@@ -55,7 +55,7 @@ function newGame(startStage = 0) {
     loose: [],     // ıskalanan / yıkılan bloklar (ekran uzayında)
     popups: [],
     particles: [],
-    camX: 0, camY: -H * 0.28,
+    camX: 0, camY: -H * 0.24,
     timer: 0,
     stageFadeFrom: 0, stageFade: 0,
     shake: 0,
@@ -88,7 +88,7 @@ const toWorldY = sy => g.camY + H - sy;
 const pivotY = () => safeTop + Math.max(70, H * 0.1);
 
 function targetCam() {
-  return { x: topX(), y: topY() - H * 0.28 };
+  return { x: topX(), y: topY() - H * 0.24 };
 }
 function snapCamera() {
   const t = targetCam();
@@ -325,6 +325,19 @@ function bodyFor(stageIndex) {
   return { color: s.body.color, r, x: W * 0.72, y: H * 0.3, alpha, glow: s.id === 'sun' };
 }
 
+function skylineFor(stageIndex) {
+  // Yeryüzü aşamalarında gökdelenler ekranın dibinde kalır; Gece'nin sonundan Ay'a geçerken aşağı iner.
+  const groundScreen = g ? toScreenY(-g.BH) : H * 0.82;
+  const base = Math.min(groundScreen, H + 2);
+  const drops = g ? g.state.drops : 0;
+  const sink = Math.max(0, Math.min(1, (drops - 92) / 14)) * H;
+  const night = Math.min(1, Math.max(0, stageIndex - 1.5) / 1.5); // akşam yarı, gece tam
+  return {
+    far: { baseY: base + sink * 0.8, color: mixColor('#8fb3d9', '#1a2147', night), lit: night },
+    near: { baseY: base + sink, color: mixColor('#5d7fa8', '#0e1330', night), lit: night },
+  };
+}
+
 function towerView() {
   const blocks = [];
   for (let i = 0; i < g.blocks.length; i++) {
@@ -352,7 +365,8 @@ function view() {
     sky: currentSky(stageIndex),
     body: g ? bodyFor(stageIndex) : null,
     ground: { top: '#3f7f3a', edge: '#5fa451' },
-    groundY: g ? toScreenY(-g.BH) : H * 0.72 + 30,
+    groundY: g ? toScreenY(-g.BH) : H * 0.82,
+    skyline: skylineFor(stageIndex),
     tower: { blocks: [], pivotX: 0, pivotY: 0, angle: 0 },
     loose: g ? g.loose : [],
     crane: { pivotX: W / 2, pivotY: pivotY(), hang: null, ropeColor: stageIndex >= 3 ? '#cfd6e6' : '#30343f' },

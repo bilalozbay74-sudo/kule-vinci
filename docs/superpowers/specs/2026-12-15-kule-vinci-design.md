@@ -37,6 +37,8 @@ Oyun önce kendimiz ve arkadaşlar için yapılıyor: linki açınca oynanacak, 
 ## Oyuncunun belirlediği kurallar
 
 ### Vinç ve bırakma
+- Bloklar **kare** şeklinde (oyuncu isteği, yapım sırasında eklendi).
+- Arka planda **gökdelenler** var: öğlen ve ikindi açık siluet, akşam ve gece ışıkları yanan şehir; Ay'a geçerken aşağıda kalır (oyuncu isteği, yapım sırasında eklendi).
 - Ekranın üstünde bir vinç var; ipin ucunda bir blok sarkaç gibi sağa sola sallanıyor.
 - Ekranın herhangi bir yerine dokununca vinç bloğu bırakıyor; blok düşüp kulenin en üstüne iniyor.
 - Blok tam oturmasa da kesilmiyor (fizikli kule): olduğu kaymayla kalıyor ve kule yamuklaşıp yalpalıyor.

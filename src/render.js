@@ -101,13 +101,17 @@ function drawBlock(ctx, b) {
   ctx.fillStyle = color;
   ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.fillRect(x + 3, y + 3, w - 6, h * 0.18);
+  ctx.fillRect(x + 3, y + 3, w - 6, Math.min(h * 0.18, 8));
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x + 3, y + h * 0.78, w - 6, h * 0.16);
-  // pencereler
+  ctx.fillRect(x + 3, y + h - Math.min(h * 0.16, 8) - 3, w - 6, Math.min(h * 0.16, 8));
+  // pencereler: kare blokta 3x3 ızgara, yassı blokta tek sıra
   ctx.fillStyle = 'rgba(255,245,200,0.55)';
-  const n = 4, ww = w * 0.1, gap = (w - n * ww) / (n + 1);
-  for (let i = 0; i < n; i++) ctx.fillRect(x + gap + i * (ww + gap), y + h * 0.34, ww, h * 0.34);
+  const square = h > w * 0.6;
+  const n = square ? 3 : 4, rowsN = square ? 3 : 1;
+  const ww = w * (square ? 0.16 : 0.1), gap = (w - n * ww) / (n + 1);
+  const wh = square ? h * 0.15 : h * 0.34, vg = square ? (h * 0.78 - rowsN * wh) / (rowsN + 1) : h * 0.34;
+  for (let r2 = 0; r2 < rowsN; r2++)
+    for (let i = 0; i < n; i++) ctx.fillRect(x + gap + i * (ww + gap), y + h * 0.1 + vg + r2 * (wh + vg) - (square ? 0 : h * 0.1), ww, wh);
   if (b.perfectFlash) {
     ctx.globalAlpha = b.perfectFlash;
     roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 8);
@@ -116,6 +120,53 @@ function drawBlock(ctx, b) {
     ctx.stroke();
   }
   ctx.restore();
+}
+
+// Sabit gökdelen siluetleri (0..1 genişlik, yükseklik ekran yüksekliğine oranla)
+function makeCity(seed, count, minH, maxH) {
+  const out = [];
+  let x = -0.05;
+  for (let i = 0; i < count && x < 1.05; i++) {
+    const a = Math.sin((i + 1) * seed * 12.9898) * 43758.5453;
+    const rnd = a - Math.floor(a);
+    const b = Math.sin((i + 1) * seed * 78.233) * 12345.678;
+    const rnd2 = b - Math.floor(b);
+    const w = 0.09 + rnd2 * 0.08;
+    out.push({ x, w, h: minH + rnd * (maxH - minH), antenna: rnd2 > 0.7, seed: i * seed });
+    x += w + 0.01 + rnd * 0.02;
+  }
+  return out;
+}
+const CITY_FAR = makeCity(3.1, 20, 0.22, 0.5);
+const CITY_NEAR = makeCity(7.7, 20, 0.12, 0.34);
+
+function drawCity(ctx, v, layer, city, windowScale) {
+  if (!layer || layer.baseY < -10 || layer.baseY - v.H * 0.6 > v.H) return;
+  const { W, H } = v;
+  for (const b of city) {
+    const x = b.x * W, w = b.w * W, h = b.h * H;
+    const top = layer.baseY - h;
+    if (top > H) continue;
+    ctx.fillStyle = layer.color;
+    ctx.fillRect(x, top, w, h + 4);
+    if (b.antenna) ctx.fillRect(x + w / 2 - 1.5, top - h * 0.12, 3, h * 0.12);
+    // pencereler
+    const cw = 6 * windowScale, ch = 8 * windowScale, gx = 5 * windowScale, gy = 7 * windowScale;
+    const cols = Math.max(1, Math.floor((w - gx) / (cw + gx)));
+    const rows = Math.floor((h - gy) / (ch + gy));
+    const ox = x + (w - cols * (cw + gx) + gx) / 2;
+    for (let rI = 0; rI < rows; rI++) {
+      const wy = top + gy + rI * (ch + gy);
+      if (wy > H) break;
+      for (let c = 0; c < cols; c++) {
+        const k = Math.sin((b.seed + rI * 31 + c * 17) * 1.731) * 1000;
+        const on = (k - Math.floor(k)) < 0.45;
+        const a = on ? 0.15 + 0.75 * layer.lit : 0.12;
+        ctx.fillStyle = on && layer.lit > 0.2 ? `rgba(255,214,120,${a.toFixed(3)})` : `rgba(255,255,255,${(0.18 * (1 - layer.lit) + 0.04).toFixed(3)})`;
+        ctx.fillRect(ox + c * (cw + gx), wy, cw, ch);
+      }
+    }
+  }
 }
 
 function drawGround(ctx, v) {
@@ -266,6 +317,10 @@ export function drawFrame(ctx, v) {
   ctx.save();
   if (v.shake) ctx.translate((Math.random() - 0.5) * v.shake, (Math.random() - 0.5) * v.shake);
   drawSky(ctx, v);
+  if (v.skyline) {
+    drawCity(ctx, v, v.skyline.far, CITY_FAR, 0.7);
+    drawCity(ctx, v, v.skyline.near, CITY_NEAR, 1);
+  }
   drawGround(ctx, v);
 
   // kule: iniş noktası etrafında yalpalar
