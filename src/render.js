@@ -1,4 +1,5 @@
 import { drawClassic } from './blockStyles.js';
+import { drawPlanet } from './planets.js';
 
 // Canvas çizimi. Oyun kurallarından habersiz: yalnızca main.js'in verdiği görünümü çizer.
 
@@ -69,28 +70,28 @@ function drawSky(ctx, v) {
     }
   }
 
-  if (v.body) {
-    const { color, r, x, y, alpha, glow } = v.body;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    if (glow) {
-      const gg = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.8);
-      gg.addColorStop(0, 'rgba(255,200,60,0.55)');
-      gg.addColorStop(1, 'rgba(255,120,0,0)');
-      ctx.fillStyle = gg;
+  if (v.shootingStars) {
+    for (const s of v.shootingStars) {
+      const sp = Math.hypot(s.vx, s.vy) || 1;
+      const tx = s.x - (s.vx / sp) * s.len, ty = s.y - (s.vy / sp) * s.len;
+      const g = ctx.createLinearGradient(s.x, s.y, tx, ty);
+      g.addColorStop(0, `rgba(255,255,255,${Math.min(1, s.life * 1.2).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(160,200,255,0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, s.life * 1.5).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    const pg = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
-    pg.addColorStop(0, shade(color, 0.18));
-    pg.addColorStop(1, shade(color, -0.25));
-    ctx.fillStyle = pg;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
   }
+
+  if (v.body) drawPlanet(ctx, v.body.id, v.body.x, v.body.y, v.body.r, v.time, v.body.alpha);
 }
 
 function drawBlock(ctx, b) {

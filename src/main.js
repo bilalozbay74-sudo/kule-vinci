@@ -6,6 +6,7 @@ import { towerLean, wobble, warningShake } from './tower.js';
 import { loadBest, saveBest } from './storage.js';
 import { clampDt, canDrop, takeDue } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
+import { createShootingSky, stepShootingSky } from './shootingStars.js';
 import { createAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -60,6 +61,7 @@ function newGame(startStage = 0) {
     stageFadeFrom: 0, stageFade: 0,
     shake: 0,
     pendingBursts: [],
+    shootSky: createShootingSky(),
     flash: new Map(),
   };
   if (startStage > 0) {
@@ -267,6 +269,7 @@ function update(dt) {
   }
 
   if (g.stageFade > 0) g.stageFade = Math.max(0, g.stageFade - dt);
+  stepShootingSky(g.shootSky, dt, g.state.stageIndex >= 4 && phase !== 'final', Math.random, W, H);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 20);
   if (g.state.warning && !g.collapsed) g.shake = Math.max(g.shake, warningShake(true));
   if (g.pendingBursts.length) {
@@ -329,7 +332,7 @@ function bodyFor(stageIndex) {
   const prog = Math.max(0, Math.min(1, inStage));
   const r = s.body.radius * W * (0.55 + 0.45 * prog);
   const alpha = g && g.stageFade > 0 && g.stageFadeFrom !== stageIndex ? 1 - g.stageFade / STAGE_FADE : 1;
-  return { color: s.body.color, r, x: W * 0.72, y: H * 0.3, alpha, glow: s.id === 'sun' };
+  return { id: s.id, r, x: W * 0.72, y: H * 0.3, alpha };
 }
 
 function skylineFor(stageIndex) {
@@ -378,6 +381,7 @@ function view() {
     camY: g ? g.camY : 0,
     sky: currentSky(stageIndex),
     body: g ? bodyFor(stageIndex) : null,
+    shootingStars: g ? g.shootSky.list : null,
     ground: { top: '#3f7f3a', edge: '#5fa451' },
     groundY: g ? toScreenY(-g.BH) : H * 0.82,
     skyline: skylineFor(stageIndex),

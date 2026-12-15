@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Gezegenler</title>
+<style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { drawPlanet } from '../src/planets.js';
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const W = innerWidth, H = innerHeight, d = devicePixelRatio || 1;
+c.width = W * d; c.height = H * d; ctx.scale(d, d);
+const ids = ['moon', 'mars', 'venus', 'mercury', 'sun'];
+function frame(t) {
+  ctx.fillStyle = '#03030a'; ctx.fillRect(0, 0, W, H);
+  const r = Math.min(W / 12, H / 4.5);
+  ids.forEach((id, i) => drawPlanet(ctx, id, (i + 0.5) * W / 5, H / 2, id === 'sun' ? r * 1.1 : r, t / 1000));
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
