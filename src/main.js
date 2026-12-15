@@ -7,6 +7,7 @@ import { loadBest, recordBest } from './storage.js';
 import { clampDt, canDrop, takeDue, insideRect } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
 import { createShootingSky, stepShootingSky } from './shootingStars.js';
+import { residentKind, createFlight, stepFlights, flightPos } from './residents.js';
 import { createAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -63,6 +64,9 @@ function newGame(startStage = 0) {
     pendingBursts: [],
     debug: startStage > 0,
     shootSky: createShootingSky(),
+    flights: [],
+    residents: 0,
+    outfit: 0,
     flash: new Map(),
   };
   if (startStage > 0) {
@@ -71,7 +75,8 @@ function newGame(startStage = 0) {
     s.drops = startStage * CONFIG.BLOCKS_PER_STAGE;
     s.placed = s.drops;
     s.stageIndex = startStage;
-    for (let i = 0; i < s.placed; i++) g.blocks.push({ x: 0, color: blockColor(Math.floor(i / 25), i), offset: 0 });
+    for (let i = 0; i < s.placed; i++) g.blocks.push({ x: 0, color: blockColor(Math.floor(i / 25), i), offset: 0, occupants: [i * 3, i * 3 + 1] });
+    g.residents = s.placed * 2;
     g.stageFadeFrom = startStage;
   }
   snapCamera();
@@ -184,7 +189,8 @@ function land() {
       vx: Math.sign(offset || 1) * 120, vy: 0, rot: 0, vr: Math.sign(offset || 1) * 3,
     });
   } else {
-    g.blocks.push({ x: f.x, color: f.color, offset });
+    g.blocks.push({ x: f.x, color: f.color, offset, occupants: [] });
+    sendResidents(g.blocks.length - 1, f.x);
     g.offsets.push(kind === 'perfect' ? 0 : offset);
     if (g.offsets.length > 10) g.offsets.shift();
   }
@@ -241,16 +247,17 @@ function startCollapse() {
       vr: dir * (1 + Math.random() * 4),
     });
   }
+  for (const fl of g.flights) fl.fleeing = true;
   g.blocks = [];
   g.collapsed = true;
-  best = recordBest(storage, { score: g.state.score, stageIndex: g.state.stageIndex }, g.debug);
+  best = recordBest(storage, { score: g.state.score, stageIndex: g.state.stageIndex, residents: g.residents }, g.debug);
 }
 
 function finish() {
   phase = 'final';
   g.timer = 0;
   audio.play('finish');
-  best = recordBest(storage, { score: g.state.score, stageIndex: STAGES.length }, g.debug);
+  best = recordBest(storage, { score: g.state.score, stageIndex: STAGES.length, residents: g.residents }, g.debug);
   g.pendingBursts = Array.from({ length: 6 }, (_, i) => ({ at: i * 0.35, i }));
 }
 
@@ -294,6 +301,7 @@ function update(dt) {
   }
 
   if (g.stageFade > 0) g.stageFade = Math.max(0, g.stageFade - dt);
+  stepResidents(dt);
   stepShootingSky(g.shootSky, dt, g.state.stageIndex >= 4 && phase !== 'final', Math.random, W, H);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 20);
   if (g.state.warning && !g.collapsed) g.shake = Math.max(g.shake, warningShake(true));
@@ -377,6 +385,46 @@ function nightFor(stageIndex) {
   return stageIndex >= 2 ? 1 : 0;
 }
 
+// ---- uçan sakinler ----
+function sendResidents(blockIndex, blockX) {
+  const floor = g.state.placed;
+  const kind = residentKind(floor);
+  const bottom = (blockIndex - 1) * g.BH;
+  for (const [i, side] of [[0, -1], [1, 1]]) {
+    const to = { x: blockX + side * 0.2 * g.BW, y: bottom + 0.62 * g.BH };
+    const rise = kind === 'astronaut' ? H * 0.12 : H * 0.42;
+    const from = { x: to.x + side * W * 0.8, y: to.y + rise };
+    const fl = createFlight({ kind, from, to, delay: i * 0.25, outfit: g.outfit++, side: -side });
+    fl.blockIndex = blockIndex;
+    fl.window = i;
+    g.flights.push(fl);
+  }
+}
+
+function stepResidents(dt) {
+  if (!g.flights.length) return;
+  const { flights, arrived } = stepFlights(g.flights, dt);
+  g.flights = flights;
+  for (const fl of arrived) {
+    const b = g.blocks[fl.blockIndex];
+    if (!b || g.collapsed) continue;
+    b.occupants[fl.window] = fl.outfit;
+    g.residents++;
+    popup('+1', toScreenX(fl.to.x), toScreenY(fl.to.y) - 20, '#9be7ff', 18);
+  }
+}
+
+function residentsView() {
+  return g.flights.map(fl => {
+    const p = flightPos(fl);
+    return {
+      x: toScreenX(p.x), y: toScreenY(p.y),
+      size: g.BW * 0.42, kind: fl.kind, outfit: fl.outfit,
+      tilt: p.tilt, side: fl.side, time, alpha: Math.min(1, fl.t * 4 + 1),
+    };
+  });
+}
+
 function towerView() {
   const blocks = [];
   for (let i = 0; i < g.blocks.length; i++) {
@@ -391,6 +439,7 @@ function towerView() {
       index: i,
       night: nightFor(g.state.stageIndex),
       perfectFlash: g.flash.get(i) || 0,
+      occupants: b.occupants || null,
     });
   }
   const lean = towerLean(g.offsets, g.BW) * 0.35;
@@ -407,6 +456,7 @@ function view() {
     sky: currentSky(stageIndex),
     body: g ? bodyFor(stageIndex) : null,
     shootingStars: g ? g.shootSky.list : null,
+    residents: g ? residentsView() : [],
     ground: { top: '#3f7f3a', edge: '#5fa451' },
     groundY: g ? toScreenY(-g.BH) : H * 0.82,
     skyline: skylineFor(stageIndex),
@@ -437,6 +487,7 @@ function view() {
       multiplier: g.state.multiplier,
       stageName: s.name,
       stageProgress: Math.min(CONFIG.BLOCKS_PER_STAGE, inStage),
+      residents: g.residents,
     };
     if (g.state.warning && !g.collapsed) v.warning = { left: CONFIG.COLLAPSE_MISSES - g.state.missStreak };
   }
@@ -447,7 +498,7 @@ function view() {
       title: 'KULE VİNCİ',
       subtitle: 'Kuleyi Güneş\'e kadar dik!',
       rules: RULES,
-      best: best.score > 0 ? `En iyi: ${best.score} · ${stageLabel(best.stageIndex)}` : null,
+      best: best.score > 0 ? `En iyi: ${best.score} · ${stageLabel(best.stageIndex)} · 🏠 ${best.residents}` : null,
       button: { ...startButton(), label: 'BAŞLA' },
     };
   } else if (phase === 'over') {
@@ -457,6 +508,7 @@ function view() {
         { gap: 10 },
         { text: `Puan: ${g.state.score}`, size: 26 },
         { text: `Ulaşılan: ${STAGES[g.state.stageIndex].name}`, size: 18, weight: 600 },
+        { text: `🏠 Kulende ${g.residents} kişi yaşıyor!`, size: 17, weight: 700, color: '#9be7ff' },
         { gap: 10 },
         { text: `En iyi: ${best.score} · ${stageLabel(best.stageIndex)}`, size: 16, color: '#ffd23f' },
       ],
@@ -468,6 +520,7 @@ function view() {
       lines: [
         { text: 'Güneş\'e ulaştın! ☀️', size: 32, weight: 900, color: '#ffd23f' },
         { text: '1. Bölüm Tamamlandı', size: 22 },
+        { text: `🏠 Kulende ${g.residents} kişi yaşıyor!`, size: 17, weight: 700, color: '#ffffff' },
         { gap: 14 },
         { text: `Puan: ${g.state.score}`, size: 26 },
         { text: `En iyi: ${best.score}`, size: 16, color: '#ffd23f' },

@@ -1,5 +1,6 @@
 import { drawClassic } from './blockStyles.js';
 import { drawPlanet } from './planets.js';
+import { drawResident } from './residentsDraw.js';
 
 // Canvas çizimi. Oyun kurallarından habersiz: yalnızca main.js'in verdiği görünümü çizer.
 
@@ -110,7 +111,7 @@ function drawBlock(ctx, b) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * w) / 4 - 1, y + h * 0.3, 2, h * 0.6);
   } else {
-    drawClassic(ctx, 0, 0, w, { color, night: b.night || 0, index: b.index || 0 });
+    drawClassic(ctx, 0, 0, w, { color, night: b.night || 0, index: b.index || 0, occupants: b.occupants || null });
   }
   if (b.perfectFlash) {
     ctx.globalAlpha = b.perfectFlash;
@@ -226,7 +227,8 @@ function drawHud(ctx, v) {
   if (!h) return;
   const top = v.safeTop + 26;
   text(ctx, String(h.score), 16, top + 2, 30, '#ffffff', 'left', 800);
-  if (h.multiplier > 1) text(ctx, `×${h.multiplier}`, 18, top + 34, 22, '#ffd23f', 'left', 800);
+  text(ctx, `🏠 ${h.residents ?? 0}`, 16, top + 32, 17, '#ffffff', 'left', 700);
+  if (h.multiplier > 1) text(ctx, `×${h.multiplier}`, 16, top + 60, 22, '#ffd23f', 'left', 800);
   text(ctx, h.stageName, v.W / 2, top, 18, '#ffffff');
   text(ctx, `${h.stageProgress}/25`, v.W / 2, top + 22, 14, 'rgba(255,255,255,0.85)', 'center', 600);
 }
@@ -419,6 +421,7 @@ export function drawFrame(ctx, v) {
   ctx.restore();
 
   for (const b of v.loose) drawBlock(ctx, b);
+  for (const p of v.residents || []) drawResident(ctx, p);
   drawCrane(ctx, v);
   drawParticles(ctx, v);
   drawPopups(ctx, v);

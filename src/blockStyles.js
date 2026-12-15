@@ -1,3 +1,5 @@
+import { drawWindowResident } from './residentsDraw.js';
+
 // Apartman katı çizimleri. Her blok bir kat: (cx, cy) merkez, s kenar uzunluğu.
 // opts: { color, night (0..1), index (kat numarası, çeşitlilik için) }
 
@@ -65,7 +67,7 @@ function glass(ctx, x, y, w, h, night, lit, sky = ['#bfe3ff', '#5c8fc4']) {
 }
 
 // ---- A) Klasik apartman: tuğla doku, pencere pervazı, balkon, saçak ----
-export function drawClassic(ctx, cx, cy, s, { color, night = 0, index = 0 }) {
+export function drawClassic(ctx, cx, cy, s, { color, night = 0, index = 0, occupants = null }) {
   const x = cx - s / 2, y = cy - s / 2;
   // duvar
   const wall = ctx.createLinearGradient(x, y, x + s, y);
@@ -107,11 +109,13 @@ export function drawClassic(ctx, cx, cy, s, { color, night = 0, index = 0 }) {
   const balcony = index % 3 !== 1;
   for (let i = 0; i < 2; i++) {
     const wx = x + s * (i === 0 ? 0.17 : 0.57);
-    const lit = rand(index, i + 3) < 0.7;
+    const who = occupants ? occupants[i] : undefined;
+    const lit = who !== undefined || rand(index, i + 3) < 0.7;
     // pervaz
     ctx.fillStyle = '#f4efe6';
     ctx.fillRect(wx - s * 0.025, wy - s * 0.025, ww + s * 0.05, wh + s * 0.05);
     glass(ctx, wx, wy, ww, wh, night, lit);
+    if (who !== undefined) drawWindowResident(ctx, wx, wy, ww, wh, who);
     // perde (gece yanan pencerelerde gölge)
     if (night > 0.5 && lit && rand(index, i + 9) < 0.5) {
       ctx.fillStyle = 'rgba(180,90,40,0.35)';
