@@ -14,3 +14,9 @@ test('uyarıda yalpalama büyür', () => {
   assert.ok(peak(6) > peak(4));
   assert.ok(peak(4) > peak(0));
 });
+
+import { warningShake } from '../src/tower.js';
+test('uyarıda ekran hafif sarsılır', () => {
+  assert.equal(warningShake(false), 0);
+  assert.ok(warningShake(true) > 0 && warningShake(true) <= 4);
+});

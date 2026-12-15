@@ -2,9 +2,9 @@ import { CONFIG } from './config.js';
 import { STAGES, TOTAL_BLOCKS, ropeStartForStage } from './stages.js';
 import { createGameState, classifyDrop, applyDrop } from './rules.js';
 import { createCrane, stepCrane, craneOffsetX, craneOffsetY } from './swing.js';
-import { towerLean, wobble } from './tower.js';
+import { towerLean, wobble, warningShake } from './tower.js';
 import { loadBest, saveBest } from './storage.js';
-import { clampDt, canDrop } from './loop.js';
+import { clampDt, canDrop, takeDue } from './loop.js';
 import { drawFrame, mixColor, shade } from './render.js';
 import { createAudio } from './audio.js';
 
@@ -59,6 +59,7 @@ function newGame(startStage = 0) {
     timer: 0,
     stageFadeFrom: 0, stageFade: 0,
     shake: 0,
+    pendingBursts: [],
     flash: new Map(),
   };
   if (startStage > 0) {
@@ -223,7 +224,7 @@ function finish() {
   g.timer = 0;
   audio.play('finish');
   best = saveBest(storage, { score: g.state.score, stageIndex: STAGES.length });
-  for (let i = 0; i < 6; i++) setTimeout(() => burst(W * (0.2 + Math.random() * 0.6), H * (0.2 + Math.random() * 0.3), ['#ffd23f', '#ff7a00', '#ffffff'][i % 3], 40), i * 350);
+  g.pendingBursts = Array.from({ length: 6 }, (_, i) => ({ at: i * 0.35, i }));
 }
 
 function popup(text, sx, sy, color, size) {
@@ -267,6 +268,12 @@ function update(dt) {
 
   if (g.stageFade > 0) g.stageFade = Math.max(0, g.stageFade - dt);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 20);
+  if (g.state.warning && !g.collapsed) g.shake = Math.max(g.shake, warningShake(true));
+  if (g.pendingBursts.length) {
+    const { due, rest } = takeDue(g.pendingBursts, g.timer);
+    g.pendingBursts = rest;
+    for (const b of due) burst(W * (0.2 + Math.random() * 0.6), H * (0.2 + Math.random() * 0.3), ['#ffd23f', '#ff7a00', '#ffffff'][b.i % 3], 40);
+  }
   for (const [i, v] of g.flash) { const n = v - dt * 2.5; if (n <= 0) g.flash.delete(i); else g.flash.set(i, n); }
 
   for (const b of g.loose) {

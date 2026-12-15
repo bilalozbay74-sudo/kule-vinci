@@ -5,3 +5,7 @@ export function clampDt(dt) {
 export function canDrop(phase) {
   return phase === 'ready';
 }
+
+export function takeDue(list, t) {
+  return { due: list.filter(e => e.at <= t), rest: list.filter(e => e.at > t) };
+}

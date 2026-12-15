@@ -14,3 +14,7 @@ export function wobble(t, missStreak) {
   if (missStreak >= CONFIG.WARN_MISSES) amp *= 2.5;
   return amp * Math.sin(2 * Math.PI * 2 * t);
 }
+
+export function warningShake(warning) {
+  return warning ? 3 : 0;
+}

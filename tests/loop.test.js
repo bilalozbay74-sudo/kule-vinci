@@ -14,3 +14,10 @@ test('yalnız hazırken bırakılır', () => {
   assert.equal(canDrop('attaching'), false);
   assert.equal(canDrop('over'), false);
 });
+
+import { takeDue } from '../src/loop.js';
+test('zamanı gelen havai fişekler ayrılır', () => {
+  const { due, rest } = takeDue([{ at: 0.2 }, { at: 1 }], 0.5);
+  assert.deepEqual(due, [{ at: 0.2 }]);
+  assert.deepEqual(rest, [{ at: 1 }]);
+});
